@@ -20,11 +20,11 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import Lenis from 'lenis';
 import { perfil } from './config.js';
-import { projetos, falasRobo, carreira } from './conteudo.js';
+import { projetos, falasRobo, falasArmadura, carreira } from './conteudo.js';
 import { renderTeclado, teclaDe, fileiras } from './teclas.js';
 import { visual } from './visuais.js';
 import { aplicar, registrar, t, getIdioma, setIdioma, aoTrocarIdioma } from './i18n.js';
-import { alternarSom, clique, impacto, servo, encaixe, reator } from './som.js';
+import { alternarSom, clique, impacto, servo, encaixe, reator, carga as cargaTiro, tiro, explosao } from './som.js';
 import { criarFundo } from './fundo.js';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -805,13 +805,15 @@ async function ligarRobo() {
   const { criarRobo } = await import('./robo.js');
   let indice = 0;
   const balao = $('#balao');
-  let timer;
+  let timer, digitando = [];
   let vestido = false, trocando = false; // armadura do Homem de Ferro (botão no canto do robô)
   function dizer(txt, ms = 2600) {
     clearTimeout(timer);
+    // Cancela a digitação da fala anterior (com cliques seguidos as letras se misturavam)
+    digitando.forEach(clearTimeout);
     balao.textContent = '';
     balao.classList.add('on');
-    [...txt].forEach((ch, i) => setTimeout(() => (balao.textContent += ch), i * 22));
+    digitando = [...txt].map((ch, i) => setTimeout(() => (balao.textContent += ch), i * 22));
     timer = setTimeout(() => balao.classList.remove('on'), ms + txt.length * 22);
   }
   robo = criarRobo({
@@ -819,6 +821,7 @@ async function ligarRobo() {
     reduzido,
     aoPassar: (sim) => cursor.rotulo(sim ? t('cursor.robo') : null),
     aoClicar: () => {
+      if (vestido && !trocando) return cliqueDeArmadura();
       const falas = falasRobo[getIdioma()];
       const fala = falas[indice % falas.length];
       // A dica do "ryoiki" fica mais tempo no balão, para dar tempo de digitar olhando
@@ -827,6 +830,36 @@ async function ligarRobo() {
       clique(880, 0.1, 0.04);
     },
   });
+
+  // De armadura: todo clique fala (falas de Homem de Ferro); dispara no 3º clique ou em clique seguido (< 1 s),
+  // revezando repulsor, repulsor, unibeam e mísseis, sem atirar de novo antes do disparo anterior acabar
+  const TIROS = ['repulsor', 'repulsor', 'unibeam', 'misseis'];
+  let cliques = 0, ultimoClique = 0, livreEm = 0, proxTiro = 0, indiceArm = 0;
+  function cliqueDeArmadura() {
+    const falas = falasArmadura[getIdioma()];
+    dizer(falas[indiceArm++ % falas.length], 2200);
+    clique(660, 0.08, 0.04);
+    const agora = performance.now();
+    cliques++;
+    const seguido = agora - ultimoClique < 1000;
+    ultimoClique = agora;
+    if (!(cliques % 3 === 0 || seguido) || agora < livreEm) return;
+    const dura = robo.disparar(TIROS[proxTiro % TIROS.length], {
+      aoCarregar: cargaTiro,
+      aoDisparar: (tipo, forca) => { tiro(tipo); tremerPagina(forca); },
+      aoExplodir: () => { explosao(); tremerPagina(0.35); },
+    });
+    if (dura) { proxTiro++; livreEm = agora + dura * 1000; }
+  }
+  // Tranco curto no texto e no topo (com `translate`, que não briga com os transforms do GSAP)
+  function tremerPagina(forca = 1) {
+    if (reduzido) return;
+    const a = 7 * forca;
+    document.querySelectorAll('.topo, .hero__texto, .hero__meta').forEach((el) => el.animate(
+      [{ translate: '0 0' }, { translate: `${a}px ${-a * 0.5}px` }, { translate: `${-a * 0.8}px ${a * 0.4}px` }, { translate: `${a * 0.4}px 0` }, { translate: '0 0' }],
+      { duration: 260 + 120 * forca, easing: 'ease-out' },
+    ));
+  }
   if (!robo) { html.classList.add('sem-webgl'); return; }
 
   // Botão no canto do robô: veste/tira a armadura do Homem de Ferro (o da Carreira veste junto)

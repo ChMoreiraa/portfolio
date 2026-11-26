@@ -288,7 +288,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     const borda = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.024, 10, 48), ouro);
     borda.rotation.x = Math.PI / 2;
     ombreira.add(new THREE.Mesh(new THREE.SphereGeometry(0.19, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), vermelho), borda);
-    Object.assign(g.userData, { luva, ombreira }); // a luva leva o jato de voo
+    Object.assign(g.userData, { luva, ombreira, mira: { q: new THREE.Quaternion(), p: { v: 0 } } }); // usados nos disparos
     peca(ombreira, g, { sai: 0.9, dura: 1.4, origem: 'fundo', lado, chega: [lado * 0.6, 1, 0.3], giro: [3, 0, lado * 4] });
   });
 
@@ -515,19 +515,21 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   let folga = 0;
   const area = canvas.parentElement; // a caixa do robô na página (o quadro "base" da câmera)
   let expandido = false, chaveQuadro = '', rectArea = null;
+  const tremor = { v: 0 }; // tranco da câmera nos disparos (só com o canvas na tela inteira)
   // Na chamada da armadura o canvas cobre a janela (classe `robo--tela`); a câmera estende a imagem para todos os
   // lados com setViewOffset, então o robô continua do mesmo tamanho e no mesmo lugar, mesmo se a página rolar.
   function enquadrar() {
     const r = area.getBoundingClientRect();
     rectArea = r;
     const W = canvas.clientWidth, H = canvas.clientHeight;
-    const chave = `${r.left}|${r.top}|${r.width}|${r.height}|${W}|${H}`;
+    const jx = tremor.v ? (Math.random() - 0.5) * 18 * tremor.v : 0, jy = tremor.v ? (Math.random() - 0.5) * 12 * tremor.v : 0;
+    const chave = `${r.left}|${r.top}|${r.width}|${r.height}|${jx}|${jy}|${W}|${H}`;
     if (chave === chaveQuadro || !W || !H || !r.width || !r.height) return;
     if (!chaveQuadro.endsWith(`|${W}|${H}`)) renderer.setSize(W, H, false);
     chaveQuadro = chave;
     camera.aspect = r.width / r.height;
     camera.position.z = r.width / r.height < 0.75 ? 11.5 : 9;
-    camera.setViewOffset(r.width, r.height, -r.left, -r.top, W, H);
+    camera.setViewOffset(r.width, r.height, -r.left + jx, -r.top + jy, W, H);
     camera.updateProjectionMatrix();
   }
   function expandir(on) {
@@ -559,7 +561,9 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   // Olhar
   const alvo = { x: 0, y: 0 };
   const atual = { x: 0, y: 0 };
+  const mouse = { x: 0, y: 0, tem: false }; // último ponto do cursor na janela (mira dos disparos)
   function onMove(e) {
+    if (e.pointerType === 'mouse') Object.assign(mouse, { x: e.clientX, y: e.clientY, tem: true });
     const r = canvas.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height * 0.35;
     if (seguirMouse) {
@@ -578,6 +582,17 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   canvas.addEventListener('click', () => {
     if (passando) clicar();
   });
+  // Com o canvas na tela inteira (disparo em andamento) ele não recebe clique: confere o acerto no robô à mão,
+  // para dar para clicar seguido enquanto ele atira
+  function cliqueNaTela(e) {
+    // e.target === canvas: o clique que começou o disparo (o canvas acabou de expandir) já foi contado
+    if (!expandido || e.target === canvas || tlArmadura?.isActive()) return;
+    const r = canvas.getBoundingClientRect();
+    ponteiro.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ponteiro, camera);
+    if (ray.intersectObject(flutua, true).length) clicar();
+  }
+  addEventListener('click', cliqueNaTela);
 
   // Estados
   const onda = { z: 0 };
@@ -610,7 +625,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
 
   function clicar() {
     setFeliz(true);
-    acenar();
+    if (!armadura) acenar(); // de armadura a mão direita pode estar mirando
     falar(1800);
     gsap.fromTo(cabeca.rotation, { z: 0 }, { z: 0.12, duration: 0.25, yoyo: true, repeat: 1, ease: 'sine.inOut' });
     setTimeout(() => setFeliz(false), 1900);
@@ -776,6 +791,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     if (on === armadura) return Promise.resolve();
     armadura = on;
     tlArmadura?.kill();
+    pararDisparos();
     if (instantaneo) {
       pecas.forEach((p) => {
         p.voo = null;
@@ -855,6 +871,363 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     }
     tl.add(() => expandir(false), fim);
     return new Promise((ok) => tl.eventCallback('onComplete', ok));
+  }
+
+  // ---------- Disparos (com a armadura): repulsor, unibeam e mini mísseis ----------
+  // Enquanto há disparo o canvas fica na tela inteira, para o raio e os mísseis atravessarem o site.
+  // Tudo segue o cursor; no toque (sem cursor) cada disparo sorteia um ponto da tela.
+  let timerTela = 0;
+  const raios = [], cargas = [];
+  function sacudir(forca) {
+    tremor.v = Math.max(tremor.v, forca);
+    gsap.to(tremor, { v: 0, duration: 0.4, ease: 'power2.out', overwrite: true });
+  }
+  const planoMira = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.5); // z = 0,5: um pouco à frente do robô
+  function pontoNaTela(x, y) {
+    ray.setFromCamera(new THREE.Vector2((x / canvas.clientWidth) * 2 - 1, -(y / canvas.clientHeight) * 2 + 1), camera);
+    return ray.ray.intersectPlane(planoMira, new THREE.Vector3()) || ray.ray.at(9, new THREE.Vector3());
+  }
+  const semCursor = () => !mouse.tem || matchMedia('(pointer: coarse)').matches;
+  function roboNaTela() {
+    const c = flutua.getWorldPosition(new THREE.Vector3()).project(camera);
+    return { x: (c.x * 0.5 + 0.5) * canvas.clientWidth, y: (-c.y * 0.5 + 0.5) * canvas.clientHeight, raio: area.getBoundingClientRect().height * 0.24 };
+  }
+  // Cada disparo tem um "alvo": no toque, um ponto sorteado fora do robô; com mouse, o cursor (guardando o último
+  // ponto válido para quando o cursor passa por cima do próprio robô)
+  function novoAlvo() {
+    const s = { ultimo: null, fixo: null, lado: null };
+    if (semCursor()) {
+      const c = roboNaTela(), W = canvas.clientWidth, H = canvas.clientHeight;
+      let x, y, n = 0;
+      do { x = rnd(0.08, 0.92) * W; y = rnd(0.15, 0.85) * H; } while (Math.hypot(x - c.x, y - c.y) < c.raio * 1.5 && ++n < 15);
+      s.fixo = pontoNaTela(x, y);
+    }
+    return s;
+  }
+  function alvoAtual(s) {
+    if (s.fixo) return { ponto: s.fixo, real: true };
+    const c = roboNaTela();
+    if (Math.hypot(mouse.x - c.x, mouse.y - c.y) > c.raio) s.ultimo = pontoNaTela(mouse.x, mouse.y);
+    if (s.ultimo) return { ponto: s.ultimo, real: true };
+    // Cursor ainda em cima do robô (logo depois do clique): mira o lado aberto da tela, na altura dele
+    s.lado ??= pontoNaTela(c.x > canvas.clientWidth / 2 ? canvas.clientWidth * 0.06 : canvas.clientWidth * 0.94, c.y + rnd(-0.4, 0.6) * c.raio);
+    return { ponto: s.lado, real: false };
+  }
+
+  const aditivo = (cor, op, extra = {}) => new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false, ...extra });
+  const spriteAditivo = (cor, op) => new THREE.Sprite(new THREE.SpriteMaterial({ map: brilhoTex, color: cor, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+  const anelGeo = new THREE.TorusGeometry(1, 0.035, 8, 56);
+  function descartar(obj) {
+    efeitos.remove(obj);
+    // A geometria do Sprite é compartilhada por todos os sprites do three: não pode ser descartada
+    obj.traverse((o) => { if (o.material) o.material.dispose(); if (o.geometry && !o.isSprite && o.geometry !== anelGeo && o.geometry !== cilindro) o.geometry.dispose(); });
+  }
+
+  // Carga: partículas sugadas para o ponto, dois anéis de energia girando e fechando, núcleo que acende e pisca
+  function carga(origem, dura, tam) {
+    const g = new THREE.Group();
+    const aneis = ['#8FE3FF', '#FFFFFF'].map((cor) => g.add(new THREE.Mesh(anelGeo, aditivo(cor, 0))).children.at(-1));
+    const nucleo = spriteAditivo('#E8FDFF', 0);
+    const N = 42;
+    const pos = new Float32Array(N * 3);
+    const renascer = (p) => Object.assign(p, { d: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-0.5, 0.5)).normalize(), r0: rnd(0.5, 1), vida: 0, max: rnd(0.16, 0.36) });
+    const parts = Array.from({ length: N }, () => { const p = renascer({}); p.vida = rnd(0, p.max); return p; });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.07, map: brilhoTex, color: '#BFF4FF', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+    pts.frustumCulled = false;
+    g.add(nucleo, pts);
+    g.renderOrder = 10;
+    efeitos.add(g);
+    const c = { g, t: 0, dura, tam, origem, aneis, nucleo, pts, parts, pos, renascer, fim: false };
+    cargas.push(c);
+    return c;
+  }
+  function atualizarCargas(dt) {
+    for (let i = cargas.length - 1; i >= 0; i--) {
+      const c = cargas[i];
+      if (c.fim) { descartar(c.g); cargas.splice(i, 1); continue; }
+      c.t += dt;
+      const k = Math.min(1, c.t / c.dura);
+      c.g.position.copy(c.origem());
+      c.g.quaternion.copy(camera.quaternion); // de frente para quem olha
+      c.g.scale.setScalar(c.tam);
+      c.aneis.forEach((a, j) => {
+        a.scale.setScalar(THREE.MathUtils.lerp(j ? 0.75 : 1, 0.2, k * k));
+        a.rotation.set(j ? 1.05 : 0.35, j ? -0.55 : 0.6, (j ? -1 : 1) * c.t * (5 + k * 16));
+        a.material.opacity = Math.min(1, c.t * 6) * (0.45 + 0.55 * k);
+      });
+      const pisca = 0.75 + Math.random() * 0.5;
+      c.nucleo.scale.setScalar((0.12 + k * 0.6) * pisca);
+      c.nucleo.material.opacity = 0.35 + 0.65 * k;
+      c.parts.forEach((p, j) => {
+        p.vida += dt * (1 + k * 1.5);
+        if (p.vida >= p.max) c.renascer(p);
+        const f = 1 - p.vida / p.max;
+        const r = p.r0 * f * f;
+        c.pos[j * 3] = p.d.x * r; c.pos[j * 3 + 1] = p.d.y * r; c.pos[j * 3 + 2] = p.d.z * r;
+      });
+      c.pts.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+  // Onda de choque no disparo
+  function ondaChoque(ponto, tam) {
+    const a = new THREE.Mesh(anelGeo, aditivo('#DFF8FF', 1));
+    a.position.copy(ponto);
+    a.quaternion.copy(camera.quaternion);
+    a.renderOrder = 11;
+    efeitos.add(a);
+    gsap.timeline({ onComplete: () => descartar(a) })
+      .fromTo(a.scale, { x: 0.15 * tam, y: 0.15 * tam, z: 0.15 * tam }, { x: tam, y: tam, z: tam, duration: 0.35, ease: 'expo.out' }, 0)
+      .to(a.material, { opacity: 0, duration: 0.35, ease: 'power2.in' }, 0);
+  }
+
+  // Raio contínuo: sai de `origem()` e segue o alvo enquanto dura; termina no cursor (com faíscas) ou atravessa a tela
+  const cilindro = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  const EIXO_Y = new THREE.Vector3(0, 1, 0);
+  function raio({ origem, alvo, grossura, dura }) {
+    const g = new THREE.Group();
+    const nucleo = new THREE.Mesh(cilindro, aditivo('#F2FDFF', 1));
+    const brilho = new THREE.Mesh(cilindro, aditivo(COR_ARC, 0.35));
+    nucleo.frustumCulled = brilho.frustumCulled = false;
+    g.add(nucleo, brilho);
+    const ponta = spriteAditivo('#CFF6FF', 0.9), boca = spriteAditivo('#E8FDFF', 0.9);
+    g.renderOrder = ponta.renderOrder = boca.renderOrder = 9;
+    efeitos.add(g, ponta, boca);
+    const r = { g, nucleo, brilho, ponta, boca, origem, alvo, grossura, ext: { v: 0 }, k: { v: 1 }, faisca: 0, vivo: true };
+    gsap.timeline({ onComplete: () => { r.vivo = false; descartar(g); descartar(ponta); descartar(boca); } })
+      .to(r.ext, { v: 1, duration: 0.12, ease: 'power2.out' }, 0)
+      .to(r.k, { v: 0, duration: 0.25, ease: 'power2.in' }, dura);
+    raios.push(r);
+    return r;
+  }
+  const dirRaio = new THREE.Vector3(), fimRaio = new THREE.Vector3();
+  function atualizarRaios(dt) {
+    for (let i = raios.length - 1; i >= 0; i--) {
+      const r = raios[i];
+      if (!r.vivo) { raios.splice(i, 1); continue; }
+      const de = r.origem();
+      const a = alvoAtual(r.alvo);
+      // Sem profundidade: um raio que viesse para a câmera engrossaria até cobrir a tela
+      dirRaio.subVectors(a.ponto, de).setZ(0);
+      const comp = (a.real ? dirRaio.length() : 45) * r.ext.v;
+      dirRaio.normalize();
+      r.g.position.copy(de);
+      r.g.quaternion.setFromUnitVectors(EIXO_Y, dirRaio);
+      const gr = r.grossura * r.k.v * (0.85 + Math.random() * 0.3);
+      r.nucleo.scale.set(gr, Math.max(0.001, comp), gr);
+      r.brilho.scale.set(gr * 2.8, Math.max(0.001, comp), gr * 2.8);
+      r.boca.position.copy(de);
+      r.boca.scale.setScalar(gr * 9);
+      fimRaio.copy(de).addScaledVector(dirRaio, comp);
+      r.ponta.visible = a.real;
+      r.ponta.position.copy(fimRaio);
+      r.ponta.scale.setScalar(gr * (11 + Math.random() * 5));
+      if (a.real && r.ext.v > 0.95 && r.k.v > 0.3) {
+        r.faisca -= dt;
+        if (r.faisca <= 0) { r.faisca = 0.045; soltarFaiscas(fimRaio, 5, 0.9); }
+      }
+    }
+  }
+
+  // Repulsor: o braço do lado do alvo mira (sem nunca passar por trás do corpo), a palma carrega e o raio segue o cursor
+  // A mão que atira é sempre a do lado do alvo: se o cursor passa para o outro lado do robô (na carga ou com o raio
+  // ligado), ele troca de mão. Assim braço e raio nunca cruzam o corpo nem passam por trás dele.
+  const cargaRep = { e: 0, d: 0 }; // brilho extra de cada palma (0..1), lido no loop
+  let rep = null; // repulsor em andamento: { s, lado, peso: {v}, carga: {v} }
+  function apontar(g, lado, ponto) {
+    const d = flutua.worldToLocal(ponto.clone()).sub(g.position).normalize();
+    // Não cruza para o outro lado do corpo e sempre aponta um pouco para a frente
+    if (d.x * lado < 0.2) d.x = 0.2 * lado;
+    if (d.z < 0.4) d.z = 0.4;
+    g.userData.mira.q.setFromUnitVectors(g.userData.mao.position.clone().normalize(), d.normalize());
+  }
+  const ladoDo = (ponto) => (ponto.x < flutua.getWorldPosition(new THREE.Vector3()).x ? -1 : 1);
+  const bracoDo = (lado) => (lado < 0 ? bracoE : bracoD);
+  function palmaRep() {
+    const g = bracoDo(rep?.lado ?? 1);
+    const p = g.userData.luva.getWorldPosition(new THREE.Vector3());
+    return p.addScaledVector(p.clone().sub(g.getWorldPosition(new THREE.Vector3())).normalize(), 0.16);
+  }
+  // Chamado a cada quadro: escolhe a mão, mira e passa peso/carga para ela (a outra mão volta ao normal)
+  function atualizarMira(dt) {
+    const k = Math.min(1, dt * 12);
+    if (rep) {
+      const ponto = alvoAtual(rep.s).ponto;
+      rep.lado = ladoDo(ponto);
+      apontar(bracoDo(rep.lado), rep.lado, ponto);
+    }
+    [[bracoE, -1, 'e'], [bracoD, 1, 'd']].forEach(([g, lado, chave]) => {
+      const ativa = rep && rep.lado === lado;
+      const m = g.userData.mira;
+      m.p.v += ((ativa ? rep.peso.v : 0) - m.p.v) * k;
+      cargaRep[chave] += ((ativa ? rep.carga.v : 0) - cargaRep[chave]) * k;
+    });
+  }
+  function repulsor(cb) {
+    const s = novoAlvo();
+    rep = { s, lado: ladoDo(alvoAtual(s).ponto), peso: { v: 0 }, carga: { v: 0 } };
+    const atual = rep;
+    const CARGA = 0.5, RAIO = 0.8;
+    const ch = carga(palmaRep, CARGA, 0.5);
+    cb.aoCarregar?.(CARGA);
+    gsap.timeline()
+      .to(atual.peso, { v: 1, duration: 0.28, ease: 'power3.out' }, 0)
+      .to(atual.carga, { v: 1, duration: CARGA, ease: 'power2.in' }, 0)
+      .add(() => {
+        ch.fim = true;
+        ondaChoque(palmaRep(), 0.55);
+        raio({ origem: palmaRep, alvo: s, grossura: 0.05, dura: RAIO });
+        sacudir(0.5);
+        cb.aoDisparar?.('repulsor', 0.5);
+      }, CARGA)
+      .to(atual.peso, { v: 0.85, duration: 0.07, yoyo: true, repeat: 1 }, CARGA + 0.01) // coice
+      .to(atual.carga, { v: 0.4, duration: 0.2 }, CARGA + 0.15)
+      .add(() => { if (rep === atual) rep = null; }, CARGA + RAIO + 0.25); // a mira solta e o braço desce sozinho
+    return CARGA + RAIO + 0.8;
+  }
+
+  // Unibeam: o reator do peito carrega e solta um feixe grosso que varre atrás do cursor; o robô recua com o coice
+  function unibeam(cb) {
+    const s = novoAlvo();
+    const peito = () => reator.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.06));
+    const CARGA = 0.7, RAIO = 1.2;
+    const ch = carga(peito, CARGA, 0.65);
+    cb.aoCarregar?.(CARGA);
+    gsap.timeline()
+      .to(pose, { bracos: 0.45, duration: 0.4, ease: 'power2.out' }, 0)
+      .to(reatorBrilho.scale, { x: 2.4, y: 2.4, duration: CARGA, ease: 'power2.in' }, 0)
+      .add(() => {
+        ch.fim = true;
+        ondaChoque(peito(), 0.9);
+        lampejo(peito(), 2.2, '#E8FCFF');
+        raio({ origem: peito, alvo: s, grossura: 0.1, dura: RAIO });
+        gsap.fromTo(robo.position, { z: -0.35 }, { z: 0, duration: 0.7, ease: 'power2.out', overwrite: 'auto' });
+        sacudir(1);
+        cb.aoDisparar?.('unibeam', 1);
+      }, CARGA)
+      .to(reatorBrilho.scale, { x: 0.75, y: 0.75, duration: 0.5, ease: 'power2.out' }, CARGA + RAIO)
+      .to(pose, { bracos: 0, duration: 0.5, ease: 'power2.inOut' }, CARGA + RAIO + 0.1);
+    return CARGA + RAIO + 0.6;
+  }
+
+  // Mini mísseis: saem dos ombros, sobem e perseguem o cursor; só estouram quando chegam nele
+  const misseis = Array.from({ length: 4 }, () => {
+    const g = new THREE.Group();
+    const casco = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.14, 4, 10), new THREE.MeshStandardMaterial({ color: '#D9D6DE', metalness: 0.6, roughness: 0.35 }));
+    casco.rotation.x = Math.PI / 2;
+    const ponta = new THREE.Mesh(new THREE.ConeGeometry(0.037, 0.08, 12), vermelho);
+    ponta.rotation.x = Math.PI / 2;
+    ponta.position.z = 0.13;
+    g.add(casco, ponta);
+    g.visible = false;
+    const cores = new Float32Array(RASTRO * 3);
+    const fumaca = new THREE.Color('#5A5560'), fogo = new THREE.Color('#FFC27A');
+    for (let i = 0; i < RASTRO; i++) {
+      const f = (1 - i / RASTRO) ** 1.2;
+      tmpCor.copy(fogo).lerp(fumaca, Math.min(1, i / 6)).multiplyScalar(f);
+      cores.set([tmpCor.r, tmpCor.g, tmpCor.b], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RASTRO * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+    const rastro = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.2, map: brilhoTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    rastro.frustumCulled = false;
+    rastro.visible = false;
+    const chama = new THREE.Sprite(new THREE.SpriteMaterial({ map: brilhoTex, color: '#FFB866', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    chama.visible = false;
+    efeitos.add(g, rastro, chama);
+    return { g, rastro, chama, ativo: false, cheio: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), desvio: new THREE.Vector3(), idade: 0, alvo: null, cb: null };
+  });
+  function disparoMisseis(cb) {
+    cb.aoCarregar?.(0.25);
+    const s = novoAlvo(); // os quatro perseguem o mesmo alvo
+    misseis.forEach((m, i) => {
+      const lado = i % 2 ? 1 : -1;
+      gsap.delayedCall(0.25 + i * 0.12, () => {
+        if (!armadura) return;
+        cena.updateMatrixWorld();
+        const o = [bracoE, bracoD][i % 2].userData.ombreira.getWorldPosition(new THREE.Vector3());
+        m.pos.copy(o);
+        m.vel.set(lado * rnd(1, 2), rnd(3, 4.5), rnd(0.5, 1.5));
+        m.desvio.set(rnd(-0.12, 0.12), rnd(-0.12, 0.12), 0);
+        Object.assign(m, { idade: 0, alvo: s, cb, ativo: true, cheio: false });
+        m.g.visible = m.rastro.visible = m.chama.visible = true;
+        m.rastro.material.opacity = 1;
+        lampejo(o, 0.5, '#FFD6A0');
+        cb.aoDisparar?.('missil', 0.2);
+      });
+    });
+    return 1.2; // libera o próximo disparo; os mísseis seguem caçando o cursor
+  }
+  function explodir(m) {
+    m.ativo = false;
+    m.g.visible = m.chama.visible = false;
+    soltarFaiscas(m.pos, 30, 1.3);
+    lampejo(m.pos, 1.6, '#FFC27A');
+    sacudir(0.45);
+    m.cb?.aoExplodir?.();
+  }
+  const destinoM = new THREE.Vector3(), querM = new THREE.Vector3(), frenteM = new THREE.Vector3();
+  function atualizarMisseis(dt) {
+    misseis.forEach((m) => {
+      if (!m.rastro.visible) return;
+      if (m.ativo) {
+        m.idade += dt;
+        destinoM.copy(alvoAtual(m.alvo).ponto).add(m.desvio);
+        querM.subVectors(destinoM, m.pos);
+        const dist = querM.length();
+        if (dist < 0.28 || m.idade > 6) explodir(m);
+        else {
+          // Sobe primeiro e depois persegue: acelera e vira cada vez mais forte perto do alvo
+          const vel = Math.min(12, 3.5 + m.idade * 9);
+          const vira = m.idade < 0.3 ? 1.5 : dist < 1.2 ? 20 : 7;
+          m.vel.lerp(querM.multiplyScalar(vel / dist), Math.min(1, dt * vira));
+          m.pos.addScaledVector(m.vel, dt);
+          m.g.position.copy(m.pos);
+          m.g.lookAt(frenteM.copy(m.pos).add(m.vel));
+          dirV.copy(m.vel).normalize();
+          m.chama.position.copy(m.pos).addScaledVector(dirV, -0.14);
+          m.chama.scale.setScalar(0.22 * (0.8 + Math.random() * 0.4));
+        }
+      } else {
+        m.rastro.material.opacity -= dt * 2;
+        if (m.rastro.material.opacity <= 0) m.rastro.visible = false;
+      }
+      const arr = m.rastro.geometry.attributes.position.array;
+      if (!m.cheio) { for (let i = 0; i < RASTRO; i++) arr.set([m.pos.x, m.pos.y, m.pos.z], i * 3); m.cheio = true; }
+      arr.copyWithin(3, 0, (RASTRO - 1) * 3);
+      arr[0] = m.pos.x; arr[1] = m.pos.y; arr[2] = m.pos.z;
+      m.rastro.geometry.attributes.position.needsUpdate = true;
+    });
+  }
+
+  // Ao tirar a armadura no meio de um disparo: apaga cargas e raios e estoura os mísseis no lugar
+  function pararDisparos() {
+    cargas.forEach((c) => { c.fim = true; });
+    raios.forEach((r) => gsap.to(r.k, { v: 0, duration: 0.15, overwrite: true }));
+    misseis.forEach((m) => m.ativo && explodir(m));
+    rep = null; // os braços voltam sozinhos (atualizarMira)
+    [bracoE, bracoD].forEach((g) => { g.userData.mira.p.v = 0; });
+    cargaRep.e = cargaRep.d = 0;
+  }
+  const haDisparo = () => raios.length || cargas.length || faiscas.visible || misseis.some((m) => m.rastro.visible);
+
+  // Dispara (só de armadura e fora da troca). Devolve em quantos segundos o próximo disparo pode sair.
+  function disparar(tipo, cb = {}) {
+    if (!armadura || tlArmadura?.isActive()) return 0;
+    expandir(true);
+    cena.updateMatrixWorld();
+    const dura = tipo === 'unibeam' ? unibeam(cb) : tipo === 'misseis' ? disparoMisseis(cb) : repulsor(cb);
+    // Volta o canvas para a caixa só quando não sobrar nada voando
+    clearTimeout(timerTela);
+    const recolher = () => {
+      if (tlArmadura?.isActive()) return;
+      if (haDisparo()) { timerTela = setTimeout(recolher, 250); return; }
+      expandir(false);
+    };
+    timerTela = setTimeout(recolher, dura * 1000 + 300);
+    return dura;
   }
 
   // ---------- Voo (robô da Carreira) ----------
@@ -957,6 +1330,12 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     bracoE.rotation.x = Math.sin(t * 1.1) * 0.06 - pose.bracos * 0.3;
     bracoD.rotation.x = -pose.bracos * 0.3;
     cabeca.rotation.x -= pose.cima * 0.35;
+    // Braço mirando um disparo: puxa a orientação calculada em `repulsor`
+    if (armadura) atualizarMira(dt);
+    [bracoE, bracoD].forEach((g) => {
+      const m = g.userData.mira;
+      if (m.p.v > 0.001) g.quaternion.slerp(m.q, Math.min(1, m.p.v));
+    });
 
     // Piscar
     if (!feliz && t > proximaPiscada && !reduzido) {
@@ -969,7 +1348,11 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     if (armadura) {
       reatorBrilho.material.opacity = 0.55 + Math.sin(t * 2.6) * 0.2;
       const forca = 0.3 + Math.sin(t * 3) * 0.08 + voo.atual * 0.6;
-      repulsores.forEach((s) => { s.material.opacity = forca; s.scale.setScalar(0.4 + voo.atual * 0.5); });
+      repulsores.forEach((s, i) => {
+        const c = i ? cargaRep.d : cargaRep.e; // a palma que vai disparar cresce e acende
+        s.material.opacity = Math.min(1, forca + c * 0.7);
+        s.scale.setScalar(0.4 + voo.atual * 0.5 + c * 0.9);
+      });
       if (!tlArmadura?.isActive()) olhosArm.scale.y = olhos.scale.y;
     }
     // Jatos de voo (só o robô da Carreira, de armadura): baixinhos parado no ar, fortes voando, e tremulam
@@ -995,6 +1378,9 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
         if (p.voo) posicionarVoo(p, p.fx.ponto);
         atualizarFx(p, p.fx.ponto, dt);
       });
+      atualizarCargas(dt);
+      atualizarRaios(dt);
+      atualizarMisseis(dt);
       atualizarFaiscas(dt);
     }
 
@@ -1034,6 +1420,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     setFeliz,
     setDominio,
     setArmadura,
+    disparar,
     acenar,
     cambalhota,
     inclinarCabeca,
@@ -1045,6 +1432,8 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
       ro.disconnect();
       io.disconnect();
       removeEventListener('pointermove', onMove);
+      removeEventListener('click', cliqueNaTela);
+      clearTimeout(timerTela);
       renderer.dispose();
     },
   };

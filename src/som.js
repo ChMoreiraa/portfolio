@@ -168,4 +168,79 @@ export function reator() {
   });
 }
 
+// ---------- Disparos da armadura ----------
+// Carga: um assobio que sobe até o disparo
+export function carga(dur = 0.4) {
+  if (!ligado || !ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(380, t);
+  o.frequency.exponentialRampToValueAtTime(1900, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.035, t + dur * 0.9);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + dur + 0.08);
+}
+
+let ruidoPlano;
+function rajadaRuido(t, dur, tipo, de, ate, vol) {
+  if (!ruidoPlano) {
+    ruidoPlano = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = ruidoPlano.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const n = ctx.createBufferSource();
+  n.buffer = ruidoPlano;
+  const f = ctx.createBiquadFilter();
+  f.type = tipo;
+  f.frequency.setValueAtTime(de, t);
+  f.frequency.exponentialRampToValueAtTime(ate, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  n.connect(f).connect(g).connect(ctx.destination);
+  n.start(t);
+  n.stop(t + dur + 0.02);
+}
+function tom(t, tipo, de, ate, dur, vol) {
+  const o = ctx.createOscillator();
+  o.type = tipo;
+  o.frequency.setValueAtTime(de, t);
+  o.frequency.exponentialRampToValueAtTime(ate, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+// O disparo em si: repulsor (estalo agudo que cai), unibeam (feixe longo e grave), míssil (sopro curto)
+export function tiro(tipo = 'repulsor') {
+  if (!ligado || !ctx) return;
+  const t = ctx.currentTime;
+  if (tipo === 'unibeam') {
+    rajadaRuido(t, 0.8, 'lowpass', 3000, 300, 0.22);
+    tom(t, 'sawtooth', 220, 70, 0.8, 0.06);
+    tom(t, 'sine', 1200, 300, 0.6, 0.05);
+  } else if (tipo === 'missil') {
+    rajadaRuido(t, 0.35, 'bandpass', 900, 2600, 0.12);
+  } else {
+    rajadaRuido(t, 0.25, 'highpass', 4000, 800, 0.16);
+    tom(t, 'sine', 1500, 180, 0.3, 0.07);
+  }
+}
+
+// Míssil acertando: estouro filtrado com um baque grave
+export function explosao() {
+  if (!ligado || !ctx) return;
+  const t = ctx.currentTime;
+  rajadaRuido(t, 0.55, 'lowpass', 1800, 120, 0.2);
+  tom(t, 'sine', 110, 38, 0.5, 0.16);
+}
+
 export const somLigado = () => ligado;

@@ -310,6 +310,12 @@ export const falasRobo = {
   en: ['Hi! I am Carlos’s assistant.', 'I run with human review. Always.', 'The work is right below.', 'Tip: type “ryoiki” on your keyboard to trigger the Domain Expansion.', 'Click again, I never get tired.'],
 };
 
+// Falas com a armadura do Homem de Ferro vestida (o clique também pode disparar)
+export const falasArmadura = {
+  pt: ['Repulsores prontos.', 'Mira travada!', 'Bug localizado. Eliminando.', 'Reator a 100%.', 'Clica mais rápido que eu disparo!', 'Isso é o que acontece com código sem teste.', 'Deploy com propulsão.', 'Ninguém derruba esse servidor.'],
+  en: ['Repulsors ready.', 'Target locked!', 'Bug found. Eliminating.', 'Reactor at 100%.', 'Click faster and I fire!', 'This is what happens to untested code.', 'Deploying with thrusters.', 'Nobody takes this server down.'],
+};
+
 export const textos = {
   pt: {
     'topo.papel': 'Engenheiro de IA & Dev Full-Stack',
