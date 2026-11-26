@@ -24,7 +24,7 @@ import { projetos, falasRobo, carreira } from './conteudo.js';
 import { renderTeclado, teclaDe, fileiras } from './teclas.js';
 import { visual } from './visuais.js';
 import { aplicar, registrar, t, getIdioma, setIdioma, aoTrocarIdioma } from './i18n.js';
-import { alternarSom, clique, impacto } from './som.js';
+import { alternarSom, clique, impacto, servo, encaixe, reator } from './som.js';
 import { criarFundo } from './fundo.js';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -806,6 +806,7 @@ async function ligarRobo() {
   let indice = 0;
   const balao = $('#balao');
   let timer;
+  let vestido = false, trocando = false; // armadura do Homem de Ferro (botão no canto do robô)
   function dizer(txt, ms = 2600) {
     clearTimeout(timer);
     balao.textContent = '';
@@ -827,6 +828,26 @@ async function ligarRobo() {
     },
   });
   if (!robo) { html.classList.add('sem-webgl'); return; }
+
+  // Botão no canto do robô: veste/tira a armadura do Homem de Ferro (o da Carreira veste junto)
+  const btnArmadura = $('#btn-armadura');
+  btnArmadura.hidden = false;
+  btnArmadura.addEventListener('click', () => {
+    if (trocando) return;
+    trocando = true;
+    vestido = !vestido;
+    btnArmadura.setAttribute('aria-pressed', String(vestido));
+    btnArmadura.classList.add('trocando');
+    roboCarreira?.setArmadura(vestido);
+    servo(vestido ? 4.8 : 2.8);
+    robo.setArmadura(vestido, { aoEncaixar: encaixe, aoReator: reator }).then(() => {
+      trocando = false;
+      btnArmadura.classList.remove('trocando');
+      robo.falar(1600);
+      dizer(t(vestido ? 'robo.armadura' : 'robo.semArmadura'), 2400);
+    });
+  });
+
   // O balão acompanha a cabeça
   gsap.ticker.add(() => {
     if (!robo.balao || estado.vista !== 'home') return;

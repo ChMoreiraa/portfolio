@@ -181,6 +181,27 @@ em { font-style: italic; }
 }
 .balao::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
 .balao.on { opacity: 1; scale: 1; }
+/* Na chamada da armadura o 3D do robô cobre a janela para as peças cruzarem o site (robo.js mantém o robô no lugar) */
+#robo.robo--tela { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
+/* Botão da armadura (ícone de reator arc) no canto do robô */
+.armadura-btn {
+  --arc: #8FE3FF;
+  position: absolute; right: 4%; bottom: 6%; z-index: 4; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--suave); border: 1px solid var(--linha-2);
+  background: color-mix(in oklab, var(--bg) 70%, transparent); backdrop-filter: blur(6px);
+  transition: color 0.3s, border-color 0.3s, box-shadow 0.4s, scale 0.3s var(--ease-out);
+}
+:root[data-theme='light'] .armadura-btn { --arc: #0A8FB8; }
+.armadura-btn[hidden] { display: none; }
+.armadura-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.armadura-btn:hover { color: var(--texto); border-color: var(--texto); scale: 1.06; }
+.armadura-btn[aria-pressed='true'] { color: var(--arc); border-color: color-mix(in oklab, var(--arc) 55%, transparent); box-shadow: 0 0 18px color-mix(in oklab, var(--arc) 35%, transparent), inset 0 0 10px color-mix(in oklab, var(--arc) 25%, transparent); }
+.armadura-btn[aria-pressed='true'] svg { animation: reator-pulsa 2.4s ease-in-out infinite; }
+.armadura-btn.trocando { cursor: progress; }
+.armadura-btn.trocando svg { animation: reator-gira 0.9s linear infinite; }
+@keyframes reator-pulsa { 50% { filter: drop-shadow(0 0 4px var(--arc)); } }
+@keyframes reator-gira { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .armadura-btn svg { animation: none !important; } }
 .hero__meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--linha); padding-top: 22px; gap: 24px; }
 .hero__meta dt { font-size: 11px; color: var(--fraco); letter-spacing: 0.04em; }
 .hero__meta dd { font-size: 14px; margin-top: 4px; }

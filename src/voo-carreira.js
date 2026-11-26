@@ -18,6 +18,7 @@ export function ligarVooCarreira({ raiz, gsap, ScrollTrigger, reduzido, t }) {
   const balao = caixa.querySelector('.tempo__balao');
   let robo = null;
   let dominio = false; // Expansão de Domínio ligada (o robô fica dourado)
+  let armadura = false; // armadura do Homem de Ferro, ligada pelo botão do topo
 
   // ---------- Medidas (posição de layout: ignora o deslize de entrada dos cards) ----------
   let cache = null;
@@ -272,10 +273,15 @@ export function ligarVooCarreira({ raiz, gsap, ScrollTrigger, reduzido, t }) {
     if (!robo) { caixa.hidden = true; return; }
     caixa.classList.add('pronto');
     if (dominio) robo.setDominio(true);
+    if (armadura) robo.setArmadura(true, { instantaneo: true });
   }
 
   function api() {
-    return { setDominio(v) { dominio = v; robo?.setDominio(v); } };
+    return {
+      setDominio(v) { dominio = v; robo?.setDominio(v); },
+      // Quem aperta o botão está no topo, longe daqui: veste na hora, sem animação
+      setArmadura(v) { armadura = v; robo?.setArmadura(v, { instantaneo: true }); },
+    };
   }
   return api();
 }
