@@ -76,8 +76,13 @@ export function criarFundo({ reduzido }) {
   let secao = 'sobre';
   const atual = PALETAS[tema][secao].map(hex);
   let forca = 0, forcaAlvo = 0;
-  let dominio = false;
+  let dominio = false, traje = null; // traje: null, 'ferro' ou 'destino'
   const LARANJA = { dark: ['#ff7a18', '#ff3d00', '#ffb347'], light: ['#ffc58a', '#ffab73', '#ffd9a8'] };
+  // Cores dos trajes do robô: Homem de Ferro (vermelho e dourado) e Doutor Destino (verde)
+  const TRAJES = {
+    ferro: { dark: ['#dc2626', '#b91c1c', '#f59e0b'], light: ['#fecaca', '#fca5a5', '#fde68a'] },
+    destino: { dark: ['#16a34a', '#0d9488', '#4ade80'], light: ['#bbf7d0', '#99f6e4', '#d9f99d'] },
+  };
   const constelacao = criarConstelacao({ reduzido });
 
   function redimensionar() {
@@ -99,7 +104,7 @@ export function criarFundo({ reduzido }) {
     constelacao?.quadro(dt, forca);
     if (forca < 0.003 && forcaAlvo === 0) { canvas.style.opacity = '0'; return; }
     canvas.style.opacity = '1';
-    const alvo = (dominio ? LARANJA[tema] : PALETAS[tema][secao]).map(hex);
+    const alvo = (dominio ? LARANJA[tema] : traje ? TRAJES[traje][tema] : PALETAS[tema][secao]).map(hex);
     atual.forEach((c, i) => c.forEach((v, j) => (c[j] = v + (alvo[i][j] - v) * Math.min(1, dt * 1.5))));
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -123,6 +128,7 @@ export function criarFundo({ reduzido }) {
     },
     setTema(novo) { tema = novo; },
     setDominio(on) { dominio = on; constelacao?.setDominio(on); },
+    setTraje(qual) { traje = qual; },
   };
 }
 

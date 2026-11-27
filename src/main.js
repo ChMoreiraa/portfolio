@@ -20,11 +20,11 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import Lenis from 'lenis';
 import { perfil } from './config.js';
-import { projetos, falasRobo, falasArmadura, carreira } from './conteudo.js';
+import { projetos, falasRobo, falasArmadura, falasDestino, carreira } from './conteudo.js';
 import { renderTeclado, teclaDe, fileiras } from './teclas.js';
 import { visual } from './visuais.js';
 import { aplicar, registrar, t, getIdioma, setIdioma, aoTrocarIdioma } from './i18n.js';
-import { alternarSom, clique, impacto, servo, encaixe, reator, carga as cargaTiro, tiro, explosao } from './som.js';
+import { alternarSom, clique, impacto, servo, encaixe, reator, carga as cargaTiro, tiro, explosao, feitico, surge, estouroFeitico, setTrilha } from './som.js';
 import { criarFundo } from './fundo.js';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -251,6 +251,7 @@ async function renderStack() {
     },
   });
   kb3d?.setTema(html.dataset.theme);
+  if (trajeDoTema) kb3d?.setTraje(trajeDoTema);
   aoTrocarIdioma(padrao);
   addEventListener('keydown', (e) => {
     if (!kb3d || e.target.closest('input, textarea') || e.key.length !== 1 || estado.vista !== 'home') return;
@@ -806,7 +807,8 @@ async function ligarRobo() {
   let indice = 0;
   const balao = $('#balao');
   let timer, digitando = [];
-  let vestido = false, trocando = false; // armadura do Homem de Ferro (botão no canto do robô)
+  // Traje vestido pelos botões no canto do robô: null, 'ferro' (Homem de Ferro) ou 'destino' (Doutor Destino)
+  let traje = null, trocando = false;
   function dizer(txt, ms = 2600) {
     clearTimeout(timer);
     // Cancela a digitação da fala anterior (com cliques seguidos as letras se misturavam)
@@ -821,7 +823,7 @@ async function ligarRobo() {
     reduzido,
     aoPassar: (sim) => cursor.rotulo(sim ? t('cursor.robo') : null),
     aoClicar: () => {
-      if (vestido && !trocando) return cliqueDeArmadura();
+      if (traje && !trocando) return cliqueDeTraje();
       const falas = falasRobo[getIdioma()];
       const fala = falas[indice % falas.length];
       // A dica do "ryoiki" fica mais tempo no balão, para dar tempo de digitar olhando
@@ -831,20 +833,25 @@ async function ligarRobo() {
     },
   });
 
-  // De armadura: todo clique fala (falas de Homem de Ferro); dispara no 3º clique ou em clique seguido (< 1 s),
-  // revezando repulsor, repulsor, unibeam e mísseis, sem atirar de novo antes do disparo anterior acabar
-  const TIROS = ['repulsor', 'repulsor', 'unibeam', 'misseis'];
-  let cliques = 0, ultimoClique = 0, livreEm = 0, proxTiro = 0, indiceArm = 0;
-  function cliqueDeArmadura() {
-    const falas = falasArmadura[getIdioma()];
-    dizer(falas[indiceArm++ % falas.length], 2200);
+  // De traje: todo clique fala (falas do personagem); dispara no 3º clique ou em clique seguido (< 1 s), revezando
+  // os ataques do traje, sem atirar de novo antes do disparo anterior acabar.
+  // Ferro: repulsor, repulsor, unibeam, mísseis. Destino: relâmpago, relâmpago, esfera mística.
+  const TRAJES = {
+    ferro: { falas: falasArmadura, tiros: ['repulsor', 'repulsor', 'unibeam', 'misseis'] },
+    destino: { falas: falasDestino, tiros: ['relampago', 'relampago', 'esfera'] },
+  };
+  let cliques = 0, ultimoClique = 0, livreEm = 0, proxTiro = 0, indiceFala = 0;
+  function cliqueDeTraje() {
+    const { falas, tiros } = TRAJES[traje];
+    const lista = falas[getIdioma()];
+    dizer(lista[indiceFala++ % lista.length], 2200);
     clique(660, 0.08, 0.04);
     const agora = performance.now();
     cliques++;
     const seguido = agora - ultimoClique < 1000;
     ultimoClique = agora;
     if (!(cliques % 3 === 0 || seguido) || agora < livreEm) return;
-    const dura = robo.disparar(TIROS[proxTiro % TIROS.length], {
+    const dura = robo.disparar(tiros[proxTiro % tiros.length], {
       aoCarregar: cargaTiro,
       aoDisparar: (tipo, forca) => { tiro(tipo); tremerPagina(forca); },
       aoExplodir: () => { explosao(); tremerPagina(0.35); },
@@ -862,23 +869,57 @@ async function ligarRobo() {
   }
   if (!robo) { html.classList.add('sem-webgl'); return; }
 
-  // Botão no canto do robô: veste/tira a armadura do Homem de Ferro (o da Carreira veste junto)
-  const btnArmadura = $('#btn-armadura');
-  btnArmadura.hidden = false;
-  btnArmadura.addEventListener('click', () => {
+  // Botões no canto do robô: armadura do Homem de Ferro e traje do Doutor Destino (o robô da Carreira veste junto).
+  // Um traje por vez: apertar o outro tira o atual e veste o novo; apertar o mesmo volta ao normal.
+  const botoes = { ferro: $('#btn-armadura'), destino: $('#btn-destino') };
+  // Ao tirar, a cor do site e a música voltam ao normal na hora; ao vestir, mudam quando o traje fica pronto
+  // (o reator do Ferro acende / o feitiço do Destino estoura)
+  async function tirar(qual) {
+    temaTraje(null);
+    setTrilha(null);
+    if (qual === 'ferro') {
+      roboCarreira?.setArmadura(false);
+      servo(2.8);
+      await robo.setArmadura(false, { aoEncaixar: encaixe, aoReator: reator });
+    } else {
+      roboCarreira?.setDestino(false);
+      feitico(2.2);
+      await robo.setDestino(false, { aoSurgir: surge });
+    }
+  }
+  async function vestir(qual) {
+    const pronto = () => { temaTraje(qual); setTrilha(qual); };
+    if (qual === 'ferro') {
+      roboCarreira?.setArmadura(true);
+      servo(4.8);
+      await robo.setArmadura(true, { aoEncaixar: encaixe, aoReator: () => { reator(); pronto(); } });
+    } else {
+      roboCarreira?.setDestino(true);
+      feitico(4.2);
+      await robo.setDestino(true, { aoSurgir: surge, aoEncaixar: encaixe, aoAcender: () => { estouroFeitico(); pronto(); } });
+    }
+    pronto(); // sem animação (movimento reduzido) o reator e o feitiço não avisam: garante a cor e a música
+  }
+  async function trocarTraje(qual) {
     if (trocando) return;
     trocando = true;
-    vestido = !vestido;
-    btnArmadura.setAttribute('aria-pressed', String(vestido));
-    btnArmadura.classList.add('trocando');
-    roboCarreira?.setArmadura(vestido);
-    servo(vestido ? 4.8 : 2.8);
-    robo.setArmadura(vestido, { aoEncaixar: encaixe, aoReator: reator }).then(() => {
-      trocando = false;
-      btnArmadura.classList.remove('trocando');
-      robo.falar(1600);
-      dizer(t(vestido ? 'robo.armadura' : 'robo.semArmadura'), 2400);
-    });
+    const novo = traje === qual ? null : qual;
+    const btn = botoes[qual];
+    btn.classList.add('trocando');
+    Object.entries(botoes).forEach(([k, b]) => b.setAttribute('aria-pressed', String(k === novo)));
+    if (traje) await tirar(traje);
+    traje = novo;
+    proxTiro = indiceFala = 0;
+    if (novo) await vestir(novo);
+    trocando = false;
+    btn.classList.remove('trocando');
+    robo.falar(1600);
+    const fala = { ferro: 'robo.armadura', destino: 'robo.destino' }[novo] ?? 'robo.semArmadura';
+    dizer(t(fala), 2400);
+  }
+  Object.entries(botoes).forEach(([qual, b]) => {
+    b.hidden = false;
+    b.addEventListener('click', () => trocarTraje(qual));
   });
 
   // O balão acompanha a cabeça
@@ -889,11 +930,24 @@ async function ligarRobo() {
   setTimeout(() => { if (estado.vista === 'home') dizer(falasRobo[getIdioma()][0], 2400); indice = 1; }, reduzido ? 300 : 2600);
 }
 
+// Cor do site com o traje vestido: Homem de Ferro = vermelho e dourado, Doutor Destino = verde (acentos do CSS,
+// aurora, planeta e luz do teclado 3D). O que nasce depois (aurora, planeta, teclado) confere `trajeDoTema` ao ser criado.
+const CLASSE_TRAJE = { ferro: 'ferro-vermelho', destino: 'destino-verde' };
+let trajeDoTema = null;
+function temaTraje(qual) {
+  trajeDoTema = qual;
+  Object.entries(CLASSE_TRAJE).forEach(([k, c]) => html.classList.toggle(c, k === qual));
+  fundo?.setTraje(qual);
+  globo?.setTraje?.(qual);
+  kb3d?.setTraje?.(qual);
+}
+
 async function ligarGlobo() {
   const canvas = $('#globo');
   const { criarGlobo } = await import('./globo.js');
   globo = criarGlobo({ canvas, reduzido, tema: html.dataset.theme });
   if (!globo) return;
+  if (trajeDoTema) globo.setTraje(trajeDoTema);
   const rot = $('#globo-base');
   globo.aoQuadro = (b) => {
     rot.style.transform = `translate3d(${b.x}px, ${b.y}px, 0)`;
@@ -1312,6 +1366,7 @@ function iniciar() {
   depoisDaAbertura().then(() => {
     fundo = criarFundo({ reduzido });
     if (estado.vista === 'home') fundo?.setSecao(secaoAtual);
+    if (trajeDoTema) fundo?.setTraje(trajeDoTema);
   });
   ["inicio", "sobre", "stacks", "trabalhos", "processo", "carreira", "contato"].forEach((id) => {
     const el = id === "inicio" ? $(".hero") : $("#" + id);

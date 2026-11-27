@@ -202,6 +202,10 @@ em { font-style: italic; }
 @keyframes reator-pulsa { 50% { filter: drop-shadow(0 0 4px var(--arc)); } }
 @keyframes reator-gira { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .armadura-btn svg { animation: none !important; } }
+/* Botão do Doutor Destino (ícone da máscara), ao lado do da armadura; na troca pulsa em vez de girar */
+.armadura-btn--destino { --arc: #5CFF8A; right: calc(4% + 54px); }
+:root[data-theme='light'] .armadura-btn--destino { --arc: #15894A; }
+.armadura-btn--destino.trocando svg { animation: reator-pulsa 0.6s ease-in-out infinite; }
 .hero__meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--linha); padding-top: 22px; gap: 24px; }
 .hero__meta dt { font-size: 11px; color: var(--fraco); letter-spacing: 0.04em; }
 .hero__meta dd { font-size: 14px; margin-top: 4px; }

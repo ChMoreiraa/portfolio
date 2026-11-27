@@ -316,6 +316,12 @@ export const falasArmadura = {
   en: ['Repulsors ready.', 'Target locked!', 'Bug found. Eliminating.', 'Reactor at 100%.', 'Click faster and I fire!', 'This is what happens to untested code.', 'Deploying with thrusters.', 'Nobody takes this server down.'],
 };
 
+// Falas de Doutor Destino (o clique também pode lançar magia)
+export const falasDestino = {
+  pt: ['Destino não implora.', 'Ciência e feitiçaria. Ninguém junta as duas como eu.', 'A Latvéria aprova este deploy.', 'Seu bug não é páreo para o Destino.', 'Destino não comete erros. Só refatorações.', 'Clique de novo, se ousar.', 'Até o Reed Richards pediria revisão deste código.', 'Ninguém dá ordens ao Destino. Só o PO.'],
+  en: ['Doom does not beg.', 'Science and sorcery. No one blends them like I do.', 'Latveria approves this deploy.', 'Your bug is no match for Doom.', 'Doom makes no mistakes. Only refactors.', 'Click again, if you dare.', 'Even Reed Richards would ask for a review of this code.', 'No one gives Doom orders. Except the PO.'],
+};
+
 export const textos = {
   pt: {
     'topo.papel': 'Engenheiro de IA & Dev Full-Stack',
@@ -334,6 +340,9 @@ export const textos = {
     'ui.armadura': 'Vestir ou tirar a armadura do robô',
     'robo.armadura': 'Eu sou o Homem de Ferro.',
     'robo.semArmadura': 'De volta ao normal!',
+    'cursor.destino': 'Virar Doutor Destino',
+    'ui.destino': 'Transformar o robô no Doutor Destino (o site fica verde)',
+    'robo.destino': 'Ajoelhem-se diante do Destino!',
     'cursor.globo': 'Arraste',
     'hero.rotulo': 'Engenheiro de IA & Dev Full-Stack · São José dos Campos, SP',
     'hero.t1': 'Crio software com IA',
@@ -485,6 +494,9 @@ export const textos = {
     'ui.armadura': "Put on or take off the robot's armor",
     'robo.armadura': 'I am Iron Man.',
     'robo.semArmadura': 'Back to normal!',
+    'cursor.destino': 'Become Doctor Doom',
+    'ui.destino': 'Turn the robot into Doctor Doom (the site turns green)',
+    'robo.destino': 'Kneel before Doom!',
     'cursor.globo': 'Drag',
     'hero.rotulo': 'AI Engineer & Full-Stack Dev · São José dos Campos, Brazil',
     'hero.t1': 'I build AI software',

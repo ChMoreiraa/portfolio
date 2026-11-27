@@ -323,6 +323,8 @@ export function criarTeclado3d({ canvas, teclas, reduzido, aoFocar }) {
       baseMat.color.set(tema === 'dark' ? '#16141d' : '#d9d4ca');
       chao.material.opacity = tema === 'dark' ? 0.35 : 0.18;
     },
+    // Trajes do robô: a luz de recorte fica vermelha (Homem de Ferro) ou verde (Doutor Destino)
+    setTraje(qual) { recorte.color.set({ ferro: '#FF4D4D', destino: '#3DDC84' }[qual] ?? '#A78BFA'); },
     destruir() { rodando = false; ro.disconnect(); io.disconnect(); renderer.dispose(); },
   };
 }

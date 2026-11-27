@@ -399,6 +399,657 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   });
   const pMascara = peca(mascara, cabeca, { sai: 2.7, dura: 1.5, origem: 'fundo', chega: [0, 0.4, 1.6], giro: [-4, 3, 0] });
 
+  // ---------- Doutor Destino ----------
+  // Máscara de aço em placas, capuz de pano com bico, capelete e capa verde-musgo, túnica sobre a couraça e manoplas.
+  // As peças não voam como as do Ferro: no feitiço cada uma aparece primeiro como um contorno de energia verde
+  // (o "fantasma", em arame) e então vira matéria. Escondidas ficam também minúsculas: invisível ainda conta no raio
+  // do hover, e a capa é larga.
+  const COR_DESTINO = new THREE.Color('#5CFF8A');
+  const BRILHO_FEITICO = '#2BFF6A'; // o traje brilha nesta cor enquanto é conjurado
+  // Texturas desenhadas no canvas: `pinta` desenha uma altura em cinza; com `normal`, ela vira mapa de normais
+  function texturaDe(tam, pinta, { normal = false, forca = 2, repete = [1, 1] } = {}) {
+    const c = document.createElement('canvas');
+    c.width = c.height = tam;
+    const g = c.getContext('2d');
+    pinta(g, tam);
+    if (normal) {
+      const alt = g.getImageData(0, 0, tam, tam).data;
+      const h = (x, y) => alt[(((y + tam) % tam) * tam + ((x + tam) % tam)) * 4] / 255;
+      const out = g.createImageData(tam, tam);
+      for (let y = 0; y < tam; y++) {
+        for (let x = 0; x < tam; x++) {
+          const dx = (h(x + 1, y) - h(x - 1, y)) * forca, dy = (h(x, y + 1) - h(x, y - 1)) * forca;
+          const l = Math.hypot(dx, dy, 1), i = (y * tam + x) * 4;
+          out.data[i] = (-dx / l * 0.5 + 0.5) * 255;
+          out.data[i + 1] = (dy / l * 0.5 + 0.5) * 255;
+          out.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
+          out.data[i + 3] = 255;
+        }
+      }
+      g.putImageData(out, 0, 0);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(...repete);
+    return tex;
+  }
+  // Trama de tecido: fios que passam por cima e por baixo, em xadrez, com uma sujeira leve
+  const pintaTrama = (g, t) => {
+    const img = g.createImageData(t, t), F = 4;
+    for (let y = 0; y < t; y++) {
+      for (let x = 0; x < t; x++) {
+        const cima = (Math.floor(x / F) + Math.floor(y / F)) % 2;
+        const v = cima ? Math.sin((Math.PI * (y % F)) / F) : Math.sin((Math.PI * (x % F)) / F);
+        const i = (y * t + x) * 4;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = (0.15 + v * 0.75 + Math.random() * 0.1) * 255;
+        img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  };
+  const tramaPano = texturaDe(128, pintaTrama, { normal: true, forca: 1.6, repete: [18, 10] });
+  // Aço escovado: riscos finos na horizontal e algumas marcas de uso; serve de relevo e de aspereza
+  const pintaEscovado = (g, t) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, t, t);
+    for (let i = 0; i < 900; i++) {
+      const c = 100 + Math.random() * 60 | 0;
+      g.strokeStyle = `rgba(${c},${c},${c},0.5)`;
+      g.lineWidth = Math.random() < 0.8 ? 1 : 2;
+      const y = Math.random() * t, x = Math.random() * t;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 20 + Math.random() * 120, y + (Math.random() - 0.5) * 2); g.stroke();
+    }
+    for (let i = 0; i < 26; i++) {
+      g.strokeStyle = `rgba(200,200,200,${0.4 + Math.random() * 0.4})`;
+      g.lineWidth = 1;
+      const x = Math.random() * t, y = Math.random() * t, a = Math.random() * Math.PI, l = 8 + Math.random() * 30;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+  };
+  const escovadoNormal = texturaDe(256, pintaEscovado, { normal: true, forca: 1, repete: [2, 2] });
+  const escovadoAspero = texturaDe(256, pintaEscovado, { repete: [2, 2] });
+  const aco = new THREE.MeshPhysicalMaterial({
+    color: '#61676F', roughness: 1, roughnessMap: escovadoAspero, normalMap: escovadoNormal, normalScale: new THREE.Vector2(0.25, 0.25),
+    metalness: 1, clearcoat: 0.15, clearcoatRoughness: 0.35, envMapIntensity: 1, emissive: BRILHO_FEITICO, emissiveIntensity: 0, side: THREE.DoubleSide,
+  });
+  const acoEscuro = aco.clone();
+  acoEscuro.color.set('#4C5158');
+  const pano = new THREE.MeshPhysicalMaterial({ color: '#112A16', roughness: 0.95, normalMap: tramaPano, normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0, sheen: 0.3, sheenColor: '#4F9A5E', sheenRoughness: 0.6, emissive: BRILHO_FEITICO, emissiveIntensity: 0 });
+  // Peitoral acolchoado do pôster: placas escuras, quase pretas, com reflexo esverdeado
+  const acolchoado = new THREE.MeshPhysicalMaterial({ color: '#1C2822', roughness: 0.7, metalness: 0.35, normalMap: tramaPano, normalScale: new THREE.Vector2(0.4, 0.4), clearcoat: 0.15, clearcoatRoughness: 0.4, emissive: BRILHO_FEITICO, emissiveIntensity: 0 });
+  const vivo = pano.clone(); // faixas verdes do peito, mais claras que a túnica
+  vivo.color.set('#226330');
+  const panoEscuro = pano.clone(); // painel da frente da saia
+  panoEscuro.color.set('#0B170E');
+  const panoDuplo = pano.clone();
+  panoDuplo.side = THREE.DoubleSide;
+  const forroCapuz = pano.clone(); // o fundo do capuz: quase preto, para a máscara sair da sombra
+  forroCapuz.color.set('#060E07');
+  forroCapuz.sheen = 0;
+  forroCapuz.side = THREE.BackSide;
+  const forroCapa = pano.clone();
+  forroCapa.color.set('#16351A');
+  forroCapa.side = THREE.BackSide;
+  const couro = new THREE.MeshStandardMaterial({ color: '#3A2814', roughness: 0.6, metalness: 0.3, emissive: BRILHO_FEITICO, emissiveIntensity: 0 });
+  const furo = new THREE.MeshBasicMaterial({ color: '#030504' }); // olhos fundos e fenda da boca
+  const matsDestino = [aco, acoEscuro, pano, panoDuplo, forroCapuz, forroCapa, couro, acolchoado, vivo, panoEscuro];
+  const brilhoDestino = (op) => {
+    const s = new THREE.Sprite(brilhoMat(op));
+    s.material.color.copy(COR_DESTINO);
+    corLuzes.push(s.material.color);
+    return s;
+  };
+  const MINI = new THREE.Vector3(0.001, 0.001, 0.001);
+  const pecasD = [];
+  // Contorno de energia da peça: a mesma forma em arame verde, que aparece antes dela no feitiço
+  function fantasma(obj) {
+    const f = obj.clone(true);
+    const mat = new THREE.MeshBasicMaterial({ color: '#7DFFA6', wireframe: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    f.traverse((o) => {
+      if (o.isSprite) o.visible = false;
+      else if (o.isMesh) o.material = mat;
+    });
+    f.visible = false;
+    f.scale.copy(MINI);
+    return { obj: f, mat };
+  }
+  // `em`: segundo do feitiço em que a peça vira matéria
+  function pecaD(obj, pai, em) {
+    const escala = obj.scale.clone();
+    const fant = fantasma(obj);
+    obj.visible = false;
+    obj.scale.copy(MINI);
+    pai.add(obj, fant.obj);
+    const p = { obj, em, escala, fant };
+    pecasD.push(p);
+    return p;
+  }
+
+  // Tronco: couraça de aço (aparece na gola), túnica verde do peito à cintura que abre numa saia, cinto de couro
+  pecaD(new THREE.Mesh(new THREE.LatheGeometry(perfilCasca, 64), aco), corpo, 0.6);
+  const gorjal = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.05, 14, 48), aco);
+  gorjal.rotation.x = Math.PI / 2;
+  gorjal.position.y = 0.29;
+  pecaD(gorjal, corpo, 0.7);
+  pecaD(faixa(-0.5, 0.17, Math.PI * 2, 1.075, pano), corpo, 0.85);
+  // Pedaço do perfil do corpo entre duas alturas e dois ângulos (frente = 0). `estufa` incha o meio (acolchoado).
+  function retalho(y0, y1, phi0, phi1, k, mat, estufa = 0) {
+    const pts = perfilFino.filter((p) => p.y >= y0 && p.y <= y1).map((p) => new THREE.Vector2(p.x * k, p.y * 1.02 - 0.004));
+    const geo = new THREE.LatheGeometry(pts, 8, phi0, phi1 - phi0);
+    if (estufa) {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const u = (Math.atan2(x, z) - phi0) / (phi1 - phi0), v = (y - (y0 * 1.02 - 0.004)) / ((y1 - y0) * 1.02);
+        const s = 1 + estufa * Math.sin(Math.PI * THREE.MathUtils.clamp(u, 0, 1)) * Math.sin(Math.PI * THREE.MathUtils.clamp(v, 0, 1));
+        pos.setXYZ(i, x * s, y, z * s);
+      }
+      geo.computeVertexNormals();
+    }
+    return new THREE.Mesh(geo, mat);
+  }
+  // Peitoral do pôster: placas escuras acolchoadas em grade na frente do tronco, sobre um fundo escuro, com uma
+  // faixa verde de cada lado
+  const peitoral = new THREE.Group();
+  const LARG = 0.78; // meia largura do peitoral, em radianos
+  peitoral.add(retalho(-0.42, 0.15, -LARG, LARG, 1.082, new THREE.MeshBasicMaterial({ color: '#0B120D' })));
+  const LIN = 5, COL = 6, FOLGA = 0.012;
+  for (let i = 0; i < LIN; i++) {
+    for (let j = 0; j < COL; j++) {
+      const y0 = -0.42 + (i * 0.57) / LIN, y1 = -0.42 + ((i + 1) * 0.57) / LIN;
+      const p0 = -LARG + (j * 2 * LARG) / COL, p1 = -LARG + ((j + 1) * 2 * LARG) / COL;
+      peitoral.add(retalho(y0 + FOLGA * 0.6, y1 - FOLGA * 0.6, p0 + FOLGA, p1 - FOLGA, 1.095, acolchoado, 0.022));
+    }
+  }
+  [-1, 1].forEach((l) => peitoral.add(retalho(-0.46, 0.16, l * LARG - 0.05, l * LARG + 0.05, 1.1, vivo)));
+  pecaD(peitoral, corpo, 0.95);
+  // Saia com pregas: o raio ondula em volta, mais fundo para baixo (a costura do torno fica atrás)
+  const saia = new THREE.Mesh(new THREE.LatheGeometry([[0.772, -0.46], [0.785, -0.58], [0.795, -0.7], [0.808, -0.82], [0.82, -0.95], [0.83, -1.06], [0.84, -1.16]].map(([x, y]) => new THREE.Vector2(x, y)), 128, Math.PI, Math.PI * 2), panoDuplo);
+  {
+    const pos = saia.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const fundo = THREE.MathUtils.clamp((-0.46 - y) / 0.7, 0, 1);
+      const s = 1 + 0.03 * fundo * Math.sin(Math.atan2(x, z) * 22);
+      pos.setXYZ(i, x * s, y, z * s);
+    }
+    saia.geometry.computeVertexNormals();
+  }
+  // Painel da frente da saia, como no pôster: pano escuro do cinto até a barra, com uma faixa verde de cada lado
+  {
+    const perfilSaia = [[0.84, -1.15], [0.82, -0.95], [0.795, -0.7], [0.772, -0.47]].map(([x, y]) => new THREE.Vector2(x * 1.045, y));
+    const PAINEL = 0.42;
+    const painel = new THREE.Mesh(new THREE.LatheGeometry(perfilSaia, 12, -PAINEL, PAINEL * 2), panoEscuro);
+    saia.add(painel);
+    [-1, 1].forEach((l) => {
+      const borda = new THREE.Mesh(new THREE.LatheGeometry(perfilSaia.map((p) => new THREE.Vector2(p.x * 1.008, p.y)), 3, l * PAINEL - 0.045, 0.09), vivo);
+      saia.add(borda);
+    });
+  }
+  // Barra da saia e debrum da gola em couro, para a túnica não ficar um bloco liso
+  const barra = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.028, 10, 96), couro);
+  barra.rotation.x = Math.PI / 2;
+  barra.position.y = -1.15;
+  saia.add(barra);
+  pecaD(saia, corpo, 1.0);
+  const debrum = new THREE.Mesh(new THREE.TorusGeometry(0.505, 0.022, 10, 72), couro);
+  debrum.rotation.x = Math.PI / 2;
+  debrum.position.y = 0.16;
+  pecaD(debrum, corpo, 0.9);
+  const cintoD = new THREE.Group();
+  cintoD.position.y = -0.44;
+  const tira = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.045, 14, 96), couro);
+  tira.rotation.x = Math.PI / 2;
+  // Fivela grande como a do pôster: placa de aço com miolo escuro e barra no meio
+  const fivela = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.2, 0.05, 4, 0.025), aco);
+  fivela.position.z = 0.8;
+  const fivelaMiolo = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.11, 0.03, 3, 0.015), acoEscuro);
+  fivelaMiolo.position.z = 0.02;
+  const fivelaBarra = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.15, 0.03), aco);
+  fivelaBarra.position.z = 0.035;
+  fivela.add(fivelaMiolo, fivelaBarra);
+  cintoD.add(tira, fivela);
+  pecaD(cintoD, corpo, 1.15);
+
+  // Braços: manopla na mão (com brilho na palma para as magias), braçadeira de aço com punho aberto e frisos
+  const palmasD = [];
+  [[bracoE, -1, 1.35], [bracoD, 1, 1.5]].forEach(([g, lado, em]) => {
+    const { antebraco, mao } = g.userData;
+    const manopla = new THREE.Mesh(new THREE.SphereGeometry(0.152, 32, 16), aco);
+    manopla.position.copy(mao.position);
+    const palma = brilhoDestino(0);
+    palma.scale.setScalar(0.3);
+    palma.position.y = -0.17;
+    manopla.add(palma);
+    palmasD.push(palma);
+    pecaD(manopla, g, em);
+    const bracal = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.42, 8, 24), aco);
+    bracal.position.copy(antebraco.position);
+    bracal.rotation.copy(antebraco.rotation);
+    const punho = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.14, 32, 1, true), aco);
+    punho.position.y = -0.16;
+    bracal.add(punho);
+    [0.02, 0.16].forEach((y) => {
+      const friso = new THREE.Mesh(new THREE.TorusGeometry(0.133, 0.014, 8, 40), acoEscuro);
+      friso.rotation.x = Math.PI / 2;
+      friso.position.y = y;
+      bracal.add(friso);
+    });
+    pecaD(bracal, g, em + 0.12);
+    // Ombreira do pôster: três lâminas de aço em cúpula, uma sobre a outra, caindo para fora do ombro
+    const ombreiraD = new THREE.Group();
+    ombreiraD.rotation.z = -lado * 0.5;
+    [[0.235, 0.06], [0.215, -0.04], [0.19, -0.13]].forEach(([r, y], i) => {
+      const lamina = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), i ? acoEscuro : aco);
+      lamina.position.y = y;
+      const borda = new THREE.Mesh(new THREE.TorusGeometry(r * Math.sin(Math.PI * 0.42), 0.012, 6, 40), aco);
+      borda.rotation.x = Math.PI / 2;
+      borda.position.y = r * Math.cos(Math.PI * 0.42);
+      lamina.add(borda);
+      ombreiraD.add(lamina);
+    });
+    pecaD(ombreiraD, g, em + 0.6);
+  });
+
+  // Capa: casca aberta atrás dos braços, que alarga bastante para baixo e ondula (verde por fora, forro por dentro)
+  const capaGeo = new THREE.CylinderGeometry(0.84, 1.38, 1.6, 96, 14, true, Math.PI * 0.6, Math.PI * 0.8).translate(0, -0.8, 0);
+  {
+    // Pregas fundas que abrem para baixo (presas em cima, no capelete)
+    const pos = capaGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const solto = Math.min(1, -y / 1.6);
+      const s = 1 + 0.06 * solto * Math.sin(Math.atan2(x, z) * 9);
+      pos.setXYZ(i, x * s, y, z * s);
+    }
+    capaGeo.computeVertexNormals();
+  }
+  const capaBase = capaGeo.attributes.position.array.slice();
+  const capa = new THREE.Group();
+  capa.position.y = -0.06;
+  capa.add(new THREE.Mesh(capaGeo, pano), new THREE.Mesh(capaGeo, forroCapa));
+  pecaD(capa, corpo, 1.85);
+  // Capelete sobre os ombros, aberto na frente (mostra a túnica)
+  const ABRE = 0.55; // meia abertura da frente, em radianos
+  const capelete = new THREE.Mesh(new THREE.LatheGeometry([[0.3, 0.36], [0.46, 0.28], [0.66, 0.11], [0.8, -0.06], [0.87, -0.19]].map(([x, y]) => new THREE.Vector2(x, y)), 64, ABRE, Math.PI * 2 - ABRE * 2), panoDuplo);
+  // Como no pôster: dois medalhões de aço com emblema (aro e cruz em relevo) nas pontas do capelete, de frente,
+  // e a corrente de elos caída entre eles por cima da túnica
+  const EIXO_Z = new THREE.Vector3(0, 0, 1);
+  const discoGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.035, 36).rotateX(Math.PI / 2);
+  const presos = [];
+  [-1, 1].forEach((l) => {
+    const phi = l * 0.62;
+    const med = new THREE.Group();
+    med.position.set(Math.sin(phi) * 0.66, 0.12, Math.cos(phi) * 0.66);
+    med.quaternion.setFromUnitVectors(EIXO_Z, new THREE.Vector3(Math.sin(phi) * 0.85, 0.25, Math.cos(phi) * 0.85).normalize());
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 8, 36), acoEscuro);
+    const cruzV = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.13, 0.02), acoEscuro);
+    const cruzH = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.034, 0.02), acoEscuro);
+    const centro = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 8), aco);
+    aro.position.z = 0.02;
+    cruzV.position.z = cruzH.position.z = 0.022;
+    centro.position.z = 0.03;
+    med.add(new THREE.Mesh(discoGeo, aco), aro, cruzV, cruzH, centro);
+    capelete.add(med);
+    presos.push(med.position.clone().add(new THREE.Vector3(0, -0.07, 0.01)));
+  });
+  {
+    // Raio da túnica numa altura (perfil do corpo), para a corrente passar por fora dela
+    const raioTunica = (y) => (perfilFino.find((q) => q.y >= y) || perfilFino.at(-1)).x * 1.075;
+    const [pa, pb] = presos;
+    const pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const s = i / 12;
+      const x = THREE.MathUtils.lerp(pa.x, pb.x, s);
+      const y = THREE.MathUtils.lerp(pa.y, pb.y, s) - Math.sin(Math.PI * s) * 0.16;
+      const r = raioTunica(y) + 0.035;
+      pts.push(new THREE.Vector3(x, y, Math.max(THREE.MathUtils.lerp(pa.z, pb.z, s), Math.sqrt(Math.max(0, r * r - x * x)))));
+    }
+    const curva = new THREE.CatmullRomCurve3(pts);
+    const eloGeo = new THREE.TorusGeometry(0.026, 0.008, 6, 14);
+    const EIXO_X = new THREE.Vector3(1, 0, 0);
+    const ELOS = 18;
+    for (let i = 0; i < ELOS; i++) {
+      const s = (i + 0.5) / ELOS;
+      const elo = new THREE.Mesh(eloGeo, aco);
+      elo.position.copy(curva.getPointAt(s));
+      elo.quaternion.setFromUnitVectors(EIXO_X, curva.getTangentAt(s));
+      if (i % 2) elo.rotateX(Math.PI / 2); // elos alternados, um deitado e o outro em pé
+      elo.scale.set(1.5, 1, 1);
+      capelete.add(elo);
+    }
+  }
+  pecaD(capelete, corpo, 2.1);
+
+  // Capuz no formato da cabeça do robô: casca de superelipsoide (uma caixa bem arredondada, como o crânio), com a
+  // abertura da frente em retângulo de cantos redondos em volta da máscara e uma borda dobrada de pano cobrindo o
+  // recorte. Leve bico para trás; por dentro, o forro quase preto.
+  const CAPUZ = { a: 0.98, b: 0.78, c: 0.82, n: 3 };
+  const JANELA = { x: 0.66, cima: 0.56, baixo: -0.62, canto: 0.36 };
+  // Ponto da casca na direção (dx, dy, dz)
+  const naCasca = (dx, dy, dz) => {
+    const { a, b, c, n } = CAPUZ;
+    const k = (Math.abs(dx / a) ** n + Math.abs(dy / b) ** n + Math.abs(dz / c) ** n) ** (-1 / n);
+    return new THREE.Vector3(dx * k, dy * k, dz * k);
+  };
+  const bico = (p) => { const t = Math.max(0, p.y / CAPUZ.b) ** 8; p.y += t * 0.14; p.z -= t * 0.12; return p; };
+  // Distância com sinal até a borda da janela, vista de frente (negativa: dentro dela)
+  const JY = (JANELA.cima + JANELA.baixo) / 2, JH = (JANELA.cima - JANELA.baixo) / 2;
+  const naJanela = (x, y) => {
+    const qx = Math.abs(x) - (JANELA.x - JANELA.canto), qy = Math.abs(y - JY) - (JH - JANELA.canto);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - JANELA.canto;
+  };
+  const capuzGeo = new THREE.SphereGeometry(1, 128, 96, 0, Math.PI * 2, 0, Math.PI * 0.86);
+  {
+    const pos = capuzGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const p = bico(naCasca(pos.getX(i), pos.getY(i), pos.getZ(i)));
+      pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    // Recorta a janela: tira os triângulos da frente cujo centro cai dentro dela
+    const idx = capuzGeo.index.array, fica = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      let cx = 0, cy = 0, cz = 0;
+      for (let k = 0; k < 3; k++) { cx += pos.getX(idx[t + k]); cy += pos.getY(idx[t + k]); cz += pos.getZ(idx[t + k]); }
+      if (cz / 3 > 0.2 && naJanela(cx / 3, cy / 3) < 0) continue;
+      fica.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    capuzGeo.setIndex(fica);
+    capuzGeo.computeVertexNormals();
+  }
+  // Borda dobrada: tubo que corre pela beira da janela, colado na frente da casca
+  const bordaCapuz = (() => {
+    const pts = [];
+    for (let i = 0; i < 120; i++) {
+      const ang = (i / 120) * Math.PI * 2, dx = Math.cos(ang), dy = Math.sin(ang);
+      let lo = 0, hi = 2; // busca a distância do centro até a borda nessa direção
+      for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (naJanela(dx * m, JY + dy * m) < 0) lo = m; else hi = m; }
+      const x = dx * lo, y = JY + dy * lo;
+      const { a, b, c, n } = CAPUZ;
+      const z = c * Math.max(0, 1 - Math.abs(x / a) ** n - Math.abs(y / b) ** n) ** (1 / n);
+      pts.push(bico(new THREE.Vector3(x, y, z + 0.012)));
+    }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 200, 0.058, 12, true);
+  })();
+  const capuz = new THREE.Group();
+  capuz.position.set(0, 0.64, -0.02);
+  capuz.add(new THREE.Mesh(capuzGeo, pano), new THREE.Mesh(capuzGeo, forroCapuz), new THREE.Mesh(bordaCapuz, pano));
+  pecaD(capuz, cabeca, 2.45);
+
+  // Máscara esculpida, como a do pôster: malha fina recortada no contorno, curva como a do Ferro, com o rosto em
+  // relevo (sobrancelha franzida, olhos fundos, nariz, maçãs, lábios e queixo). Uma borda de aço cobre o recorte;
+  // os furos dos olhos, as fendas acesas e a da boca são decalques colados na superfície.
+  const mascaraD = new THREE.Group();
+  mascaraD.position.set(0, 0.62, 0.72);
+  const contornoD = [[0, 0.52], [0.32, 0.52], [0.52, 0.47], [0.6, 0.31], [0.6, 0.0], [0.55, -0.2], [0.42, -0.4], [0.22, -0.52], [0, -0.55]];
+  const ladosD = [...contornoD, ...contornoD.slice(1, -1).reverse().map(([x, y]) => [-x, y])].map(([x, y]) => new THREE.Vector2(x, y));
+  const formaD = new THREE.Shape();
+  formaD.moveTo(ladosD[0].x, ladosD[0].y);
+  formaD.splineThru(ladosD.slice(1).concat([ladosD[0]]));
+  const beiraD = formaD.getSpacedPoints(200).slice(0, -1);
+  const dentroD = (x, y) => {
+    let d = false;
+    for (let i = 0, j = beiraD.length - 1; i < beiraD.length; j = i++) {
+      const a = beiraD[i], b = beiraD[j];
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) d = !d;
+    }
+    return d;
+  };
+  // Relevo do rosto: soma de morros suaves
+  const { smoothstep } = THREE.MathUtils;
+  const morro = (x, y, cx, cy, rx, ry, h) => h * Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2));
+  const aoSegmento = (x, y, x1, y1, x2, y2) => {
+    const dx = x2 - x1, dy = y2 - y1;
+    const t = THREE.MathUtils.clamp(((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy), 0, 1);
+    return Math.hypot(x - x1 - t * dx, y - y1 - t * dy);
+  };
+  function relevoD(x, y) {
+    const ax = Math.abs(x);
+    let h = 0;
+    h += 0.055 * Math.exp(-((aoSegmento(ax, y, 0.04, 0.205, 0.46, 0.29) / 0.045) ** 2)); // sobrancelha franzida
+    h -= morro(ax, y - (ax - 0.26) * 0.2, 0.26, 0.15, 0.16, 0.055, 0.06); // olhos fundos, a ponta de dentro mais baixa
+    const desce = 1 - smoothstep(y, -0.1, 0.24); // o nariz alarga e sobe para baixo
+    const naso = smoothstep(y, -0.17, -0.09) * (1 - smoothstep(y, 0.2, 0.27));
+    h += 0.07 * (0.35 + 0.65 * desce) * naso * Math.exp(-((x / (0.035 + 0.035 * desce)) ** 2));
+    h += morro(ax, y, 0.37, -0.02, 0.13, 0.09, 0.035); // maçãs
+    h -= morro(ax, y, 0.33, -0.24, 0.1, 0.1, 0.02); // o afundado embaixo delas
+    h += morro(x, y, 0, -0.265, 0.15, 0.028, 0.022); // lábio de cima
+    h += morro(x, y, 0, -0.335, 0.13, 0.03, 0.026); // lábio de baixo
+    h -= morro(x, y, 0, -0.3, 0.16, 0.009, 0.018); // fenda entre eles
+    h += morro(x, y, 0, -0.46, 0.12, 0.07, 0.02); // queixo
+    h += morro(x, y, 0, 0.42, 0.35, 0.12, 0.015); // testa
+    return h;
+  }
+  const Z_ROSTO = 0.06;
+  const zRosto = (x, y) => Z_ROSTO + naFace(x, y) + relevoD(x, y);
+  const rostoGeo = new THREE.PlaneGeometry(1.36, 1.2, 150, 132).translate(0, -0.015, 0);
+  {
+    const pos = rostoGeo.attributes.position;
+    const idx = rostoGeo.index.array, fica = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      let cx = 0, cy = 0;
+      for (let k = 0; k < 3; k++) { cx += pos.getX(idx[t + k]); cy += pos.getY(idx[t + k]); }
+      if (dentroD(cx / 3, cy / 3)) fica.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    rostoGeo.setIndex(fica);
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, zRosto(pos.getX(i), pos.getY(i)));
+    rostoGeo.computeVertexNormals();
+  }
+  mascaraD.add(new THREE.Mesh(rostoGeo, aco));
+  // Borda: tubo de aço pela beira, cobrindo o recorte e dando espessura vista de lado
+  mascaraD.add(new THREE.Mesh(new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(beiraD.map((p) => new THREE.Vector3(p.x * 0.985, p.y * 0.985, zRosto(p.x * 0.985, p.y * 0.985) - 0.01)), true),
+    240, 0.024, 10, true,
+  ), aco));
+  // Decalque colado no rosto: polígono no plano da máscara, cada vértice na altura do relevo (+ `sobe`)
+  // O furo fica reto por cima da órbita côncava: não grava profundidade e desenha antes das fendas acesas, que
+  // assim aparecem por cima dele (`ordem`)
+  function decalque(pts, mat, sobe, pai = mascaraD, dy = 0, ordem = 0) {
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, zRosto(pos.getX(i), pos.getY(i)) + sobe);
+    geo.translate(0, -dy, 0); // `dy`: o pai já está nessa altura (olhos)
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = ordem;
+    pai.add(m);
+  }
+  const furoD = new THREE.MeshBasicMaterial({ color: '#030504', depthWrite: false });
+  const espelhoD = (pts) => pts.map(([x, y]) => [-x, y]).reverse();
+  const nosDois = (pts, ...resto) => [pts, espelhoD(pts)].forEach((p) => decalque(p, ...resto));
+  nosDois([[0.1, 0.1], [0.41, 0.15], [0.41, 0.205], [0.11, 0.155]], furoD, 0.003, mascaraD, 0, 1); // furo dos olhos
+  decalque([[-0.15, -0.297], [0.15, -0.297], [0.13, -0.307], [-0.13, -0.307]], furoD, 0.004, mascaraD, 0, 1); // fenda da boca
+  // Olhos acesos: fendas finas dentro dos furos (no grupo `olhosD`, centrado na linha dos olhos, para piscar)
+  const LINHA_OLHOS = 0.155;
+  const olhosD = new THREE.Group();
+  olhosD.position.y = LINHA_OLHOS;
+  mascaraD.add(olhosD);
+  nosDois([[0.13, 0.12], [0.38, 0.16], [0.38, 0.185], [0.14, 0.145]], luz, 0.006, olhosD, LINHA_OLHOS, 2);
+  const olhosDBrilho = brilhoDestino(0.6);
+  olhosDBrilho.scale.set(1.5, 0.42, 1);
+  olhosDBrilho.position.set(0, 0, Z_ROSTO + 0.06);
+  olhosD.add(olhosDBrilho);
+  // Rebites pela beira
+  const rebiteGeo = new THREE.SphereGeometry(0.018, 12, 8);
+  beiraD.forEach((p, i) => {
+    if (i % 14) return;
+    const x = p.x * 0.9, y = p.y * 0.9;
+    const r = new THREE.Mesh(rebiteGeo, aco);
+    r.position.set(x, y, zRosto(x, y));
+    mascaraD.add(r);
+  });
+  const pMascaraD = pecaD(mascaraD, cabeca, 3.0);
+
+  // Feitiço: círculo de runas no chão (dois anéis girando em sentidos opostos), coluna de energia, centelhas que
+  // sobem em espiral e uma luz verde por baixo. `fe.v` (0..1) controla a força de tudo.
+  const fe = { v: 0 };
+  const runasAr = { v: 0 }; // força dos anéis de runas no ar (entram e saem um pouco depois do resto)
+  const texRunas = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d');
+    g.translate(256, 256);
+    g.strokeStyle = '#fff';
+    g.lineCap = 'round';
+    const aro = (r, w) => { g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); };
+    aro(246, 5); aro(226, 2); aro(168, 3); aro(150, 1.5);
+    // Hexagrama no miolo
+    g.lineWidth = 3;
+    [0, Math.PI].forEach((giro) => {
+      g.beginPath();
+      for (let i = 0; i <= 3; i++) { const a = giro + (i * Math.PI * 2) / 3 - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 150, Math.sin(a) * 150); }
+      g.stroke();
+    });
+    // Runas entre os aros de fora: traços sorteados com semente fixa
+    let semente = 7;
+    const sorte = () => ((semente = (semente * 16807) % 2147483647) / 2147483647);
+    g.lineWidth = 3.5;
+    for (let i = 0; i < 24; i++) {
+      g.save();
+      g.rotate((i / 24) * Math.PI * 2);
+      g.translate(0, -197);
+      g.beginPath();
+      g.moveTo(0, -13); g.lineTo(0, 13);
+      for (let k = 0; k < 2; k++) {
+        const y = (sorte() - 0.5) * 20, d = sorte() < 0.5 ? -1 : 1;
+        g.moveTo(0, y); g.lineTo(d * 9, y + (sorte() - 0.5) * 16);
+      }
+      g.stroke();
+      g.restore();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  })();
+  const matRunas = (op) => new THREE.MeshBasicMaterial({ map: texRunas, color: COR_DESTINO, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const circulo = new THREE.Group();
+  circulo.position.y = -1.5;
+  circulo.rotation.x = -Math.PI / 2;
+  circulo.visible = false;
+  const runasFora = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), matRunas(0.9));
+  const runasDentro = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), matRunas(0.6));
+  runasDentro.rotation.z = 0.4;
+  circulo.add(runasFora, runasDentro);
+  robo.add(circulo);
+  // Dois anéis de runas flutuando no ar em volta dele, inclinados e girando em sentidos opostos
+  const texFaixa = (() => {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 96;
+    const g = c.getContext('2d');
+    g.strokeStyle = '#fff';
+    g.lineCap = 'round';
+    g.lineWidth = 2;
+    [10, 86].forEach((y) => { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); });
+    let semente = 31;
+    const sorte = () => ((semente = (semente * 16807) % 2147483647) / 2147483647);
+    g.lineWidth = 4;
+    for (let i = 0; i < 26; i++) {
+      const x = 20 + i * 39.4;
+      g.beginPath();
+      g.moveTo(x, 28); g.lineTo(x, 68);
+      for (let k = 0; k < 2 + (sorte() < 0.4 ? 1 : 0); k++) {
+        const y = 30 + sorte() * 36, d = sorte() < 0.5 ? -1 : 1;
+        g.moveTo(x, y); g.lineTo(x + d * 13, y + (sorte() - 0.5) * 26);
+      }
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.x = 2;
+    return tex;
+  })();
+  const faixasRunas = [[0.75, 0.18, 1.55], [-0.55, -0.14, 1.75]].map(([y, inclina, raio]) => {
+    const eixo = new THREE.Group();
+    eixo.position.y = y;
+    eixo.rotation.set(inclina, 0, inclina * 0.6);
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(raio, raio, 0.3, 72, 1, true),
+      new THREE.MeshBasicMaterial({ map: texFaixa, color: COR_DESTINO, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+    );
+    eixo.add(m);
+    eixo.visible = false;
+    robo.add(eixo);
+    return { eixo, m };
+  });
+  const texColuna = (() => {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 128, 0, 0);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.25)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    g.globalCompositeOperation = 'destination-out'; // faixas mais fracas, para a energia "correr"
+    for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(0,0,0,${0.3 + Math.random() * 0.4})`; g.fillRect(Math.random() * 128, 0, 4 + Math.random() * 10, 128); }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.x = 3;
+    return tex;
+  })();
+  const coluna = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.05, 1.25, 3.8, 48, 1, true).translate(0, 1.9, 0),
+    new THREE.MeshBasicMaterial({ map: texColuna, color: COR_DESTINO, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  coluna.position.y = -1.5;
+  coluna.scale.y = 0.001;
+  coluna.visible = false;
+  robo.add(coluna);
+  const CENTELHAS = 90;
+  const cPos = new Float32Array(CENTELHAS * 3);
+  const rnd0 = (a, b) => a + Math.random() * (b - a);
+  const centelhasDados = Array.from({ length: CENTELHAS }, () => ({ a: rnd0(0, Math.PI * 2), r: rnd0(0.5, 1.2), y: rnd0(-1.5, 2.2), v: rnd0(0.8, 2), w: rnd0(0.6, 1.6) }));
+  const centelhasGeo = new THREE.BufferGeometry();
+  centelhasGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
+  const centelhas = new THREE.Points(centelhasGeo, new THREE.PointsMaterial({ size: 0.1, map: brilhoTex, color: '#B6FFCD', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  centelhas.frustumCulled = false;
+  centelhas.visible = false;
+  robo.add(centelhas);
+  const luzFeitico = new THREE.PointLight('#4BFF7A', 0, 6, 1.5);
+  luzFeitico.position.set(0, -1.1, 1.3);
+  robo.add(luzFeitico);
+  function atualizarFeitico(dt, t) {
+    const v = fe.v;
+    const ligado = v > 0.002;
+    circulo.visible = coluna.visible = centelhas.visible = ligado;
+    faixasRunas.forEach((f) => { f.eixo.visible = ligado && runasAr.v > 0.002; });
+    luzFeitico.intensity = Math.max(v * 9, destino ? 1.3 : 0); // de Destino, um verde fraco por baixo (luz de cinema)
+    if (!ligado) return;
+    faixasRunas.forEach((f, i) => {
+      f.m.rotation.y += dt * (i ? -0.9 : 0.7);
+      f.m.material.opacity = runasAr.v * (0.7 + Math.sin(t * 7 + i * 2) * 0.15);
+      f.eixo.scale.set(0.85 + runasAr.v * 0.15, 1, 0.85 + runasAr.v * 0.15);
+    });
+    runasFora.rotation.z += dt * 0.6;
+    runasDentro.rotation.z -= dt * 1.1;
+    runasFora.material.opacity = v * (0.75 + Math.sin(t * 9) * 0.15);
+    runasDentro.material.opacity = v * 0.6;
+    coluna.material.opacity = v * 0.38 * (0.85 + Math.random() * 0.3);
+    texColuna.offset.x -= dt * 0.25;
+    centelhas.material.opacity = v;
+    centelhasDados.forEach((c, i) => {
+      c.y += c.v * dt;
+      c.a += c.w * dt;
+      if (c.y > 2.2) { c.y = -1.5; c.r = rnd0(0.5, 1.2); }
+      const r = c.r * (1 - (c.y + 1.5) / 9);
+      cPos[i * 3] = Math.cos(c.a) * r; cPos[i * 3 + 1] = c.y; cPos[i * 3 + 2] = Math.sin(c.a) * r;
+    });
+    centelhasGeo.attributes.position.needsUpdate = true;
+  }
+  // A capa ondula: empurra cada vértice para fora conforme a altura (preso em cima, solto embaixo)
+  function ondularCapa(t) {
+    const pos = capaGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = capaBase[i * 3], y = capaBase[i * 3 + 1], z = capaBase[i * 3 + 2];
+      const solto = Math.min(1, -y / 1.6);
+      const k = 1 + solto * (0.04 * Math.sin(t * 2.2 + y * 3 + Math.atan2(x, z) * 3) + 0.03);
+      pos.setXYZ(i, x * k, y, z * k);
+    }
+    pos.needsUpdate = true;
+  }
+
   // ---------- Jatos de voo (robô da Carreira de armadura): saem das mãos e de baixo do corpo ----------
   // Cone aberto com um degradê (forte no bocal, some na ponta), um cone branco mais curto dentro e o brilho do bocal.
   // Só aparecem com a armadura e o propulsor ligado (`setVoo`); o robô do topo nunca voa, então nunca mostra.
@@ -468,6 +1119,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   const FAISCAS = 260;
   const fPos = new Float32Array(FAISCAS * 3), fCor = new Float32Array(FAISCAS * 3);
   const fVel = new Float32Array(FAISCAS * 3), fVida = new Float32Array(FAISCAS), fVidaMax = new Float32Array(FAISCAS);
+  const fVerde = new Uint8Array(FAISCAS); // 1 = faísca de magia (verde), 0 = de metal (laranja)
   let proxFaisca = 0;
   const faiscasGeo = new THREE.BufferGeometry();
   faiscasGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
@@ -477,7 +1129,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   faiscas.visible = false;
   efeitos.add(faiscas);
   const centroRobo = new THREE.Vector3();
-  function soltarFaiscas(ponto, n = 22, forca = 1) {
+  function soltarFaiscas(ponto, n = 22, forca = 1, verde = false) {
     flutua.getWorldPosition(centroRobo);
     faiscas.visible = true;
     for (let k = 0; k < n; k++) {
@@ -489,6 +1141,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
       fPos.set([ponto.x, ponto.y, ponto.z], i * 3);
       fVel.set([d.x, d.y, d.z], i * 3);
       fVidaMax[i] = fVida[i] = 0.3 + Math.random() * 0.45;
+      fVerde[i] = verde ? 1 : 0;
     }
   }
   // Brilho rápido no ponto do encaixe
@@ -586,7 +1239,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   // para dar para clicar seguido enquanto ele atira
   function cliqueNaTela(e) {
     // e.target === canvas: o clique que começou o disparo (o canvas acabou de expandir) já foi contado
-    if (!expandido || e.target === canvas || tlArmadura?.isActive()) return;
+    if (!expandido || e.target === canvas || tlTroca?.isActive()) return;
     const r = canvas.getBoundingClientRect();
     ponteiro.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ponteiro, camera);
@@ -625,23 +1278,32 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
 
   function clicar() {
     setFeliz(true);
-    if (!armadura) acenar(); // de armadura a mão direita pode estar mirando
+    if (!armadura && !destino) acenar(); // de traje a mão direita pode estar mirando
     falar(1800);
     gsap.fromTo(cabeca.rotation, { z: 0 }, { z: 0.12, duration: 0.25, yoyo: true, repeat: 1, ease: 'sine.inOut' });
     setTimeout(() => setFeliz(false), 1900);
     aoClicar?.();
   }
 
-  // Cor das luzes: o domínio (ouro) vence a armadura (azul do reator), que vence o normal (lilás)
+  // Cor das luzes: o domínio (ouro) vence o traje (azul do reator ou verde do Destino), que vence o normal (lilás)
   const RECORTE = recorte.color.clone();
   const RECORTE_OURO = new THREE.Color(0.95, 0.6, 0.2);
   const RECORTE_ARMADURA = new THREE.Color('#FF7A45');
-  let dominio = false, armadura = false;
+  const RECORTE_DESTINO = new THREE.Color('#2FD566');
+  // Luz de cinema do Destino: a chave baixa, o recorte verde por trás fica forte e o contra-recorte vira verde-escuro
+  const LUZ_NORMAL = { chave: chave.intensity, recorte: recorte.intensity, recorte2: recorte2.intensity, cor2: recorte2.color.clone() };
+  const LUZ_DESTINO = { chave: 1.1, recorte: 5, recorte2: 2.4, cor2: new THREE.Color('#0F7A35') };
+  let dominio = false, armadura = false, destino = false;
   function pintarLuzes(dur = 0.8) {
-    const cor = dominio ? COR_OURO : armadura ? COR_ARC : COR_OLHO;
-    const rec = dominio ? RECORTE_OURO : armadura ? RECORTE_ARMADURA : RECORTE;
+    const cor = dominio ? COR_OURO : armadura ? COR_ARC : destino ? COR_DESTINO : COR_OLHO;
+    const rec = dominio ? RECORTE_OURO : armadura ? RECORTE_ARMADURA : destino ? RECORTE_DESTINO : RECORTE;
     corLuzes.forEach((c) => gsap.to(c, { r: cor.r, g: cor.g, b: cor.b, duration: dur, overwrite: true }));
     gsap.to(recorte.color, { r: rec.r, g: rec.g, b: rec.b, duration: dur, overwrite: true });
+    const l = destino && !dominio ? LUZ_DESTINO : LUZ_NORMAL;
+    gsap.to(chave, { intensity: l.chave, duration: dur, overwrite: true });
+    gsap.to(recorte, { intensity: l.recorte, duration: dur, overwrite: true });
+    gsap.to(recorte2, { intensity: l.recorte2, duration: dur, overwrite: true });
+    gsap.to(recorte2.color, { r: l.cor2.r, g: l.cor2.g, b: l.cor2.b, duration: dur, overwrite: true });
   }
 
   function setDominio(on) {
@@ -654,7 +1316,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   // Durante a chamada o canvas cobre a janela inteira (`expandir`) para as peças cruzarem o site; a câmera continua
   // enquadrando o robô no mesmo lugar. Cada peça voa por uma curva de Bézier no espaço do mundo, cujo fim é
   // recalculado a cada quadro (o robô flutua e mexe os braços enquanto elas chegam).
-  let tlArmadura = null;
+  let tlTroca = null; // troca de traje em andamento (armadura do Ferro ou feitiço do Destino)
   const pose = { bracos: 0, cima: 0 }; // braços abertos e olhar para cima, chamando a armadura
   const tranco = () => gsap.fromTo(robo.position, { y: -0.05 }, { y: 0, duration: 0.35, ease: 'power2.out', overwrite: 'auto' });
   const voltarPraCasa = (p) => { p.obj.position.copy(p.casa); p.obj.rotation.copy(p.casaRot); };
@@ -760,7 +1422,8 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
       const atrito = 1 - 1.5 * dt;
       for (let e = 0; e < 3; e++) { fVel[j + e] *= atrito; fPos[j + e] += fVel[j + e] * dt; }
       const k = Math.max(0, fVida[i] / fVidaMax[i]);
-      fCor[j] = k; fCor[j + 1] = k * (0.45 + 0.45 * k); fCor[j + 2] = k * k * 0.3;
+      if (fVerde[i]) { fCor[j] = k * k * 0.35; fCor[j + 1] = k; fCor[j + 2] = k * (0.35 + 0.25 * k); }
+      else { fCor[j] = k; fCor[j + 1] = k * (0.45 + 0.45 * k); fCor[j + 2] = k * k * 0.3; }
     }
     faiscasGeo.attributes.position.needsUpdate = true;
     faiscasGeo.attributes.color.needsUpdate = true;
@@ -790,7 +1453,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   function setArmadura(on, { aoEncaixar, aoReator, instantaneo = reduzido } = {}) {
     if (on === armadura) return Promise.resolve();
     armadura = on;
-    tlArmadura?.kill();
+    tlTroca?.kill();
     pararDisparos();
     if (instantaneo) {
       pecas.forEach((p) => {
@@ -812,7 +1475,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     expandir(true);
     const b = bordas();
     const tl = gsap.timeline();
-    tlArmadura = tl;
+    tlTroca = tl;
     let fim;
     if (on) {
       // O robô abre os braços, olha para cima e o peito pulsa: chamando a armadura
@@ -873,6 +1536,148 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     return new Promise((ok) => tl.eventCallback('onComplete', ok));
   }
 
+  // ---------- Feitiço do Destino ----------
+  // Vestir: o círculo de runas abre no chão, a energia sobe, anéis de runas giram no ar e o robô abre os braços.
+  // De baixo para cima, cada peça aparece primeiro como contorno de energia (arame verde) e então vira matéria; o
+  // traje inteiro brilha verde enquanto é conjurado. Por último a máscara vem da frente e fecha com um tranco
+  // (`aoEncaixar`), os olhos acendem e o feitiço estoura num clarão (`aoAcender`). Tirar: o feitiço volta e cada
+  // peça vira contorno de energia e se desfaz, de cima para baixo.
+  function mostrarPecaD(p, on) {
+    p.obj.visible = on;
+    p.obj.scale.copy(on ? p.escala : MINI);
+    p.fant.obj.visible = false;
+    p.fant.obj.scale.copy(MINI);
+    p.fant.mat.opacity = 0;
+  }
+  // Rosto do robô por baixo da máscara (o crânio branco apareceria na abertura do capuz)
+  const mostrarRosto = (on) => { olhos.visible = visor.visible = cranio.visible = on; };
+  function setDestino(on, { aoAcender, aoSurgir, aoEncaixar, instantaneo = reduzido } = {}) {
+    if (on === destino) return Promise.resolve();
+    destino = on;
+    tlTroca?.kill();
+    pararDisparos();
+    gsap.killTweensOf([fe, runasAr]);
+    if (instantaneo) {
+      pecasD.forEach((p) => { gsap.killTweensOf([p.obj.scale, p.fant.obj.scale, p.fant.mat]); mostrarPecaD(p, on); });
+      mascaraD.position.z = 0.72;
+      antena.scale.setScalar(on ? 0.001 : 1);
+      mostrarRosto(!on);
+      olhosD.scale.y = 1;
+      matsDestino.forEach((m) => { m.emissiveIntensity = 0; });
+      fe.v = runasAr.v = 0;
+      pose.bracos = pose.cima = 0;
+      expandir(false);
+      pintarLuzes(0);
+      return Promise.resolve();
+    }
+    expandir(true);
+    const tl = gsap.timeline();
+    tlTroca = tl;
+    const pontoDe = (p) => { cena.updateMatrixWorld(); return p.obj.getWorldPosition(new THREE.Vector3()); };
+    const faiscar = (p, n, tam) => {
+      const ponto = pontoDe(p);
+      soltarFaiscas(ponto, n, 0.7, true);
+      lampejo(ponto, tam, '#B8FFCB');
+    };
+    const escalaDe = (p, k) => ({ x: p.escala.x * k, y: p.escala.y * k, z: p.escala.z * k });
+    let fim;
+    if (on) {
+      tl.add(() => matsDestino.forEach((m) => { m.emissiveIntensity = 1.6; }), 0)
+        .fromTo(circulo.scale, { x: 0.001, y: 0.001, z: 0.001 }, { x: 1, y: 1, z: 1, duration: 0.8, ease: 'expo.out' }, 0)
+        .to(fe, { v: 1, duration: 0.6, ease: 'power2.out' }, 0)
+        .to(runasAr, { v: 1, duration: 0.9, ease: 'power2.out' }, 0.3)
+        .fromTo(coluna.scale, { y: 0.001 }, { y: 1, duration: 1.1, ease: 'power2.out' }, 0.25)
+        .to(pose, { bracos: 1, cima: 0.7, duration: 0.8, ease: 'back.out(1.4)' }, 0.1)
+        .to(antena.scale, { x: 0.001, y: 0.001, z: 0.001, duration: 0.4, ease: 'back.in(2)' }, 0.1)
+        .set(olhosD.scale, { y: 0.001 }, 0);
+      pecasD.forEach((p) => {
+        const f = p.fant;
+        const mascara = p === pMascaraD;
+        const contorno = p.em - (mascara ? 0.65 : 0.5);
+        const vira = mascara ? p.em - 0.22 : p.em; // a máscara vira matéria à frente do rosto e vem fechar
+        // Contorno de energia: aparece maior e encolhe até o tamanho da peça
+        tl.add(() => { f.obj.visible = true; }, contorno)
+          .fromTo(f.obj.scale, escalaDe(p, 1.18), { ...escalaDe(p, 1), duration: 0.5, ease: 'power2.out', immediateRender: false }, contorno)
+          .fromTo(f.mat, { opacity: 0 }, { opacity: 0.85, duration: 0.3, immediateRender: false }, contorno)
+          // Vira matéria: a peça sólida aparece e o contorno some
+          .add(() => { p.obj.visible = true; faiscar(p, 16, 1.1); aoSurgir?.(); }, vira)
+          .fromTo(p.obj.scale, escalaDe(p, 0.9), { ...escalaDe(p, 1), duration: 0.35, ease: 'back.out(2.5)', immediateRender: false }, vira)
+          .to(f.mat, { opacity: 0, duration: 0.4, ease: 'power2.out' }, vira)
+          .add(() => { f.obj.visible = false; f.obj.scale.copy(MINI); }, vira + 0.4);
+      });
+      // A máscara vem da frente e fecha com um tranco: a tela treme e o rosto de baixo some
+      const m = pMascaraD;
+      tl.fromTo(mascaraD.position, { z: 1.45 }, { z: 0.72, duration: 0.22, ease: 'power3.in', immediateRender: false }, m.em - 0.22)
+        .add(() => {
+          mostrarRosto(false);
+          const ponto = pontoDe(m);
+          soltarFaiscas(ponto, 30, 1, true);
+          lampejo(ponto, 1.8, '#C8FFD6');
+          sacudir(0.6);
+          tranco();
+          aoEncaixar?.();
+        }, m.em);
+      const fecha = m.em + 0.3;
+      tl.to(pose, { bracos: 0, duration: 0.6, ease: 'power2.inOut' }, 2.6)
+        .to(pose, { cima: 0, duration: 0.3, ease: 'power2.out' }, m.em - 0.05)
+        // Olhos acendem com uma falha
+        .add(() => pintarLuzes(0.3), fecha)
+        .to(olhosD.scale, { y: 1, duration: 0.06 }, fecha + 0.05)
+        .to(olhosD.scale, { y: 0.1, duration: 0.05 }, fecha + 0.15)
+        .to(olhosD.scale, { y: 1, duration: 0.08 }, fecha + 0.23);
+      // O feitiço estoura: clarão e onda verde, o círculo abre e some, o traje esfria
+      const estoura = fecha + 0.45;
+      tl.add(() => {
+        cena.updateMatrixWorld();
+        const peito = corpo.localToWorld(new THREE.Vector3(0, -0.1, 0.8));
+        ondaChoque(peito, 2.4, '#B8FFCB');
+        lampejo(peito, 3.2, '#9DFFBA');
+        soltarFaiscas(peito, 40, 1.2, true);
+        tranco();
+        aoAcender?.();
+      }, estoura)
+        .to(circulo.scale, { x: 1.35, y: 1.35, z: 1.35, duration: 0.7, ease: 'expo.out' }, estoura)
+        .to(coluna.scale, { y: 1.6, duration: 0.7, ease: 'power2.out' }, estoura)
+        .to(runasAr, { v: 0, duration: 0.5, ease: 'power2.in' }, estoura)
+        .to(fe, { v: 0, duration: 0.8, ease: 'power2.in' }, estoura)
+        .add(() => matsDestino.forEach((mat) => gsap.to(mat, { emissiveIntensity: 0, duration: 0.9, ease: 'power2.out' })), estoura);
+      fim = estoura + 1;
+    } else {
+      tl.add(() => pintarLuzes(0.5), 0)
+        .add(() => matsDestino.forEach((mat) => gsap.to(mat, { emissiveIntensity: 1.4, duration: 0.3 })), 0)
+        .fromTo(circulo.scale, { x: 0.001, y: 0.001, z: 0.001 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'expo.out' }, 0)
+        .fromTo(coluna.scale, { y: 0.001 }, { y: 1, duration: 0.6, ease: 'power2.out' }, 0)
+        .to(fe, { v: 1, duration: 0.35 }, 0)
+        .to(runasAr, { v: 1, duration: 0.5 }, 0);
+      // Desfazem na ordem contrária da chegada (máscara primeiro): viram contorno de energia, crescem e somem
+      const ordem = [...pecasD].sort((a, b) => b.em - a.em);
+      ordem.forEach((p, i) => {
+        const em = 0.3 + i * 0.1;
+        const f = p.fant;
+        tl.add(() => {
+          faiscar(p, 10, 0.8);
+          aoSurgir?.();
+          mostrarPecaD(p, false);
+          f.obj.visible = true;
+          f.obj.scale.copy(p.escala);
+          f.mat.opacity = 0.85;
+          if (p === pMascaraD) mostrarRosto(true);
+        }, em)
+          .to(f.obj.scale, { ...escalaDe(p, 1.2), duration: 0.45, ease: 'power2.out' }, em)
+          .to(f.mat, { opacity: 0, duration: 0.45, ease: 'power2.in' }, em)
+          .add(() => { f.obj.visible = false; f.obj.scale.copy(MINI); }, em + 0.45);
+      });
+      const ultima = 0.3 + ordem.length * 0.1 + 0.35;
+      tl.to(antena.scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(2.5)' }, ultima - 0.3)
+        .to([fe, runasAr], { v: 0, duration: 0.6, ease: 'power2.in' }, ultima)
+        .to(coluna.scale, { y: 0.001, duration: 0.6, ease: 'power2.in' }, ultima)
+        .add(() => matsDestino.forEach((mat) => { mat.emissiveIntensity = 0; }), ultima);
+      fim = ultima + 0.65;
+    }
+    tl.add(() => expandir(false), fim);
+    return new Promise((ok) => tl.eventCallback('onComplete', ok));
+  }
+
   // ---------- Disparos (com a armadura): repulsor, unibeam e mini mísseis ----------
   // Enquanto há disparo o canvas fica na tela inteira, para o raio e os mísseis atravessarem o site.
   // Tudo segue o cursor; no toque (sem cursor) cada disparo sorteia um ponto da tela.
@@ -924,17 +1729,19 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
   }
 
   // Carga: partículas sugadas para o ponto, dois anéis de energia girando e fechando, núcleo que acende e pisca
-  function carga(origem, dura, tam) {
+  const CARGA_ARC = { aneis: ['#8FE3FF', '#FFFFFF'], nucleo: '#E8FDFF', parts: '#BFF4FF' };
+  const CARGA_VERDE = { aneis: ['#5CFF8A', '#E9FFF0'], nucleo: '#E9FFF0', parts: '#A8FFC4' };
+  function carga(origem, dura, tam, cores = CARGA_ARC) {
     const g = new THREE.Group();
-    const aneis = ['#8FE3FF', '#FFFFFF'].map((cor) => g.add(new THREE.Mesh(anelGeo, aditivo(cor, 0))).children.at(-1));
-    const nucleo = spriteAditivo('#E8FDFF', 0);
+    const aneis = cores.aneis.map((cor) => g.add(new THREE.Mesh(anelGeo, aditivo(cor, 0))).children.at(-1));
+    const nucleo = spriteAditivo(cores.nucleo, 0);
     const N = 42;
     const pos = new Float32Array(N * 3);
     const renascer = (p) => Object.assign(p, { d: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-0.5, 0.5)).normalize(), r0: rnd(0.5, 1), vida: 0, max: rnd(0.16, 0.36) });
     const parts = Array.from({ length: N }, () => { const p = renascer({}); p.vida = rnd(0, p.max); return p; });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.07, map: brilhoTex, color: '#BFF4FF', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.07, map: brilhoTex, color: cores.parts, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
     pts.frustumCulled = false;
     g.add(nucleo, pts);
     g.renderOrder = 10;
@@ -971,8 +1778,8 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     }
   }
   // Onda de choque no disparo
-  function ondaChoque(ponto, tam) {
-    const a = new THREE.Mesh(anelGeo, aditivo('#DFF8FF', 1));
+  function ondaChoque(ponto, tam, cor = '#DFF8FF') {
+    const a = new THREE.Mesh(anelGeo, aditivo(cor, 1));
     a.position.copy(ponto);
     a.quaternion.copy(camera.quaternion);
     a.renderOrder = 11;
@@ -1002,11 +1809,78 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     return r;
   }
   const dirRaio = new THREE.Vector3(), fimRaio = new THREE.Vector3();
+  // Relâmpago (magia do Destino): mesmo papel do raio, mas em zigue-zague verde que se refaz várias vezes por segundo
+  const SEG_REL = 12;
+  function relampago({ origem, alvo, dura }) {
+    const g = new THREE.Group();
+    const nucleos = [], brilhos = [];
+    for (let i = 0; i < SEG_REL; i++) {
+      const n = new THREE.Mesh(cilindro, aditivo('#ECFFF1', 1));
+      const b = new THREE.Mesh(cilindro, aditivo(COR_DESTINO, 0.4));
+      n.frustumCulled = b.frustumCulled = false;
+      g.add(n, b);
+      nucleos.push(n);
+      brilhos.push(b);
+    }
+    const ponta = spriteAditivo('#BFFFD0', 0.9), boca = spriteAditivo('#E2FFE9', 0.9);
+    g.renderOrder = ponta.renderOrder = boca.renderOrder = 9;
+    efeitos.add(g, ponta, boca);
+    const r = {
+      relampago: true, g, nucleos, brilhos, ponta, boca, origem, alvo, grossura: 0.032, ext: { v: 0 }, k: { v: 1 }, faisca: 0, vivo: true,
+      desvio: new Float32Array(SEG_REL + 1), refaz: 0, pts: Array.from({ length: SEG_REL + 1 }, () => new THREE.Vector3()),
+    };
+    gsap.timeline({ onComplete: () => { r.vivo = false; descartar(g); descartar(ponta); descartar(boca); } })
+      .to(r.ext, { v: 1, duration: 0.1, ease: 'power2.out' }, 0)
+      .to(r.k, { v: 0, duration: 0.25, ease: 'power2.in' }, dura);
+    raios.push(r);
+    return r;
+  }
+  const perpRel = new THREE.Vector3(), segRel = new THREE.Vector3();
+  function atualizarRelampago(r, dt, de, dir, comp, real) {
+    r.refaz -= dt;
+    if (r.refaz <= 0) {
+      r.refaz = 0.045;
+      for (let i = 1; i < SEG_REL; i++) r.desvio[i] = (Math.random() * 2 - 1) * Math.sin((i / SEG_REL) * Math.PI);
+    }
+    const amp = THREE.MathUtils.clamp(comp * 0.06, 0.05, 0.4);
+    perpRel.set(-dir.y, dir.x, 0);
+    r.pts.forEach((p, i) => p.copy(de).addScaledVector(dir, (comp * i) / SEG_REL).addScaledVector(perpRel, r.desvio[i] * amp));
+    const gr = r.grossura * r.k.v * (0.8 + Math.random() * 0.4);
+    for (let i = 0; i < SEG_REL; i++) {
+      segRel.subVectors(r.pts[i + 1], r.pts[i]);
+      const len = Math.max(0.001, segRel.length());
+      segRel.divideScalar(len);
+      // Cada trecho passa um pouco das pontas, para a dobra não abrir uma falha
+      [[r.nucleos[i], gr], [r.brilhos[i], gr * 3.2]].forEach(([m, e]) => {
+        m.position.copy(r.pts[i]).addScaledVector(segRel, -e * 0.5);
+        m.quaternion.setFromUnitVectors(EIXO_Y, segRel);
+        m.scale.set(e, len + e, e);
+      });
+    }
+    r.boca.position.copy(de);
+    r.boca.scale.setScalar(gr * 11);
+    fimRaio.copy(r.pts[SEG_REL]);
+    r.ponta.visible = real;
+    r.ponta.position.copy(fimRaio);
+    r.ponta.scale.setScalar(gr * (13 + Math.random() * 6));
+    if (real && r.ext.v > 0.95 && r.k.v > 0.3) {
+      r.faisca -= dt;
+      if (r.faisca <= 0) { r.faisca = 0.05; soltarFaiscas(fimRaio, 5, 0.9, true); }
+    }
+  }
+
   function atualizarRaios(dt) {
     for (let i = raios.length - 1; i >= 0; i--) {
       const r = raios[i];
       if (!r.vivo) { raios.splice(i, 1); continue; }
       const de = r.origem();
+      if (r.relampago) {
+        const a = alvoAtual(r.alvo);
+        dirRaio.subVectors(a.ponto, de).setZ(0);
+        const comp = (a.real ? dirRaio.length() : 45) * r.ext.v;
+        atualizarRelampago(r, dt, de, dirRaio.normalize(), comp, a.real);
+        continue;
+      }
       const a = alvoAtual(r.alvo);
       // Sem profundidade: um raio que viesse para a câmera engrossaria até cobrir a tela
       dirRaio.subVectors(a.ponto, de).setZ(0);
@@ -1064,22 +1938,24 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
       cargaRep[chave] += ((ativa ? rep.carga.v : 0) - cargaRep[chave]) * k;
     });
   }
-  function repulsor(cb) {
+  // `magia`: o mesmo gesto do Destino, com carga verde e relâmpago no lugar do raio
+  function repulsor(cb, magia = false) {
     const s = novoAlvo();
     rep = { s, lado: ladoDo(alvoAtual(s).ponto), peso: { v: 0 }, carga: { v: 0 } };
     const atual = rep;
-    const CARGA = 0.5, RAIO = 0.8;
-    const ch = carga(palmaRep, CARGA, 0.5);
+    const CARGA = 0.5, RAIO = magia ? 0.9 : 0.8;
+    const ch = carga(palmaRep, CARGA, 0.5, magia ? CARGA_VERDE : CARGA_ARC);
     cb.aoCarregar?.(CARGA);
     gsap.timeline()
       .to(atual.peso, { v: 1, duration: 0.28, ease: 'power3.out' }, 0)
       .to(atual.carga, { v: 1, duration: CARGA, ease: 'power2.in' }, 0)
       .add(() => {
         ch.fim = true;
-        ondaChoque(palmaRep(), 0.55);
-        raio({ origem: palmaRep, alvo: s, grossura: 0.05, dura: RAIO });
+        ondaChoque(palmaRep(), 0.55, magia ? '#B8FFCB' : undefined);
+        if (magia) relampago({ origem: palmaRep, alvo: s, dura: RAIO });
+        else raio({ origem: palmaRep, alvo: s, grossura: 0.05, dura: RAIO });
         sacudir(0.5);
-        cb.aoDisparar?.('repulsor', 0.5);
+        cb.aoDisparar?.(magia ? 'relampago' : 'repulsor', 0.5);
       }, CARGA)
       .to(atual.peso, { v: 0.85, duration: 0.07, yoyo: true, repeat: 1 }, CARGA + 0.01) // coice
       .to(atual.carga, { v: 0.4, duration: 0.2 }, CARGA + 0.15)
@@ -1202,27 +2078,128 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     });
   }
 
-  // Ao tirar a armadura no meio de um disparo: apaga cargas e raios e estoura os mísseis no lugar
+  // Esfera mística (Destino): carrega entre as mãos, à frente do peito, e sai perseguindo o cursor até estourar nele
+  const orbe = (() => {
+    const g = new THREE.Group();
+    const nucleo = spriteAditivo('#F0FFF4', 1), aura = spriteAditivo(COR_DESTINO, 0.75);
+    const aneis = [0.6, -0.9].map((inc) => {
+      const a = new THREE.Mesh(anelGeo, aditivo('#7DFFA2', 0.8));
+      a.rotation.x = inc;
+      return a;
+    });
+    g.add(aura, nucleo, ...aneis);
+    g.renderOrder = 10;
+    g.visible = false;
+    const cores = new Float32Array(RASTRO * 3);
+    for (let i = 0; i < RASTRO; i++) {
+      const f = (1 - i / RASTRO) ** 1.4;
+      cores.set([0.35 * f, f, 0.55 * f], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RASTRO * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+    const rastro = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.32, map: brilhoTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    rastro.frustumCulled = false;
+    rastro.visible = false;
+    efeitos.add(g, rastro);
+    return { g, nucleo, aura, aneis, rastro, ativo: false, cheio: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), idade: 0, alvo: null, cb: null };
+  })();
+  function esfera(cb) {
+    const s = novoAlvo();
+    const frente = () => flutua.localToWorld(new THREE.Vector3(0, -0.15, 1.1));
+    const CARGA = 0.85;
+    const ch = carga(frente, CARGA, 0.85, CARGA_VERDE);
+    cb.aoCarregar?.(CARGA);
+    gsap.timeline()
+      .to(pose, { bracos: 0.6, duration: 0.4, ease: 'power2.out' }, 0)
+      .add(() => {
+        if (!destino) return;
+        ch.fim = true;
+        cena.updateMatrixWorld();
+        const o = orbe;
+        o.pos.copy(frente());
+        o.vel.subVectors(alvoAtual(s).ponto, o.pos).setZ(0).normalize().multiplyScalar(3).add(new THREE.Vector3(0, 1.2, 1));
+        Object.assign(o, { idade: 0, alvo: s, cb, ativo: true, cheio: false });
+        o.g.visible = o.rastro.visible = true;
+        o.rastro.material.opacity = 1;
+        ondaChoque(o.pos, 1, '#B8FFCB');
+        gsap.fromTo(robo.position, { z: -0.25 }, { z: 0, duration: 0.6, ease: 'power2.out', overwrite: 'auto' });
+        sacudir(0.6);
+        cb.aoDisparar?.('esfera', 0.7);
+      }, CARGA)
+      .to(pose, { bracos: 0, duration: 0.5, ease: 'power2.inOut' }, CARGA + 0.25);
+    return CARGA + 1.1;
+  }
+  function estourarOrbe() {
+    const o = orbe;
+    o.ativo = false;
+    o.g.visible = false;
+    soltarFaiscas(o.pos, 50, 1.4, true);
+    lampejo(o.pos, 2.6, '#9DFFBA');
+    ondaChoque(o.pos, 1.5, '#B8FFCB');
+    sacudir(0.8);
+    o.cb?.aoExplodir?.();
+  }
+  const destinoO = new THREE.Vector3(), querO = new THREE.Vector3();
+  function atualizarOrbe(dt) {
+    const o = orbe;
+    if (!o.rastro.visible) return;
+    if (o.ativo) {
+      o.idade += dt;
+      destinoO.copy(alvoAtual(o.alvo).ponto);
+      querO.subVectors(destinoO, o.pos);
+      const dist = querO.length();
+      if (dist < 0.35 || o.idade > 6) estourarOrbe();
+      else {
+        const vel = Math.min(9, 3 + o.idade * 7);
+        o.vel.lerp(querO.multiplyScalar(vel / dist), Math.min(1, dt * (dist < 1.2 ? 14 : 5)));
+        o.pos.addScaledVector(o.vel, dt);
+        o.g.position.copy(o.pos);
+        o.g.quaternion.copy(camera.quaternion);
+        const pisca = 0.85 + Math.random() * 0.3;
+        o.nucleo.scale.setScalar(0.32 * pisca);
+        o.aura.scale.setScalar(0.85 * pisca);
+        o.aneis.forEach((a, i) => { a.scale.setScalar(0.2); a.rotation.z += dt * (i ? -9 : 7); });
+      }
+    } else {
+      o.rastro.material.opacity -= dt * 2;
+      if (o.rastro.material.opacity <= 0) o.rastro.visible = false;
+    }
+    const arr = o.rastro.geometry.attributes.position.array;
+    if (!o.cheio) { for (let i = 0; i < RASTRO; i++) arr.set([o.pos.x, o.pos.y, o.pos.z], i * 3); o.cheio = true; }
+    arr.copyWithin(3, 0, (RASTRO - 1) * 3);
+    arr[0] = o.pos.x; arr[1] = o.pos.y; arr[2] = o.pos.z;
+    o.rastro.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // Ao tirar o traje no meio de um disparo: apaga cargas e raios e estoura mísseis e esfera no lugar
   function pararDisparos() {
     cargas.forEach((c) => { c.fim = true; });
     raios.forEach((r) => gsap.to(r.k, { v: 0, duration: 0.15, overwrite: true }));
     misseis.forEach((m) => m.ativo && explodir(m));
+    if (orbe.ativo) estourarOrbe();
     rep = null; // os braços voltam sozinhos (atualizarMira)
     [bracoE, bracoD].forEach((g) => { g.userData.mira.p.v = 0; });
     cargaRep.e = cargaRep.d = 0;
   }
-  const haDisparo = () => raios.length || cargas.length || faiscas.visible || misseis.some((m) => m.rastro.visible);
+  const haDisparo = () => raios.length || cargas.length || faiscas.visible || misseis.some((m) => m.rastro.visible) || orbe.rastro.visible;
 
-  // Dispara (só de armadura e fora da troca). Devolve em quantos segundos o próximo disparo pode sair.
+  // Dispara (só de traje e fora da troca). Devolve em quantos segundos o próximo disparo pode sair.
+  // Ferro: 'repulsor', 'unibeam', 'misseis'. Destino: 'relampago', 'esfera'.
+  const DISPAROS = {
+    repulsor: (cb) => repulsor(cb), unibeam, misseis: disparoMisseis,
+    relampago: (cb) => repulsor(cb, true), esfera,
+  };
   function disparar(tipo, cb = {}) {
-    if (!armadura || tlArmadura?.isActive()) return 0;
+    const doDestino = tipo === 'relampago' || tipo === 'esfera';
+    if (!(doDestino ? destino : armadura) || !DISPAROS[tipo] || tlTroca?.isActive()) return 0;
     expandir(true);
     cena.updateMatrixWorld();
-    const dura = tipo === 'unibeam' ? unibeam(cb) : tipo === 'misseis' ? disparoMisseis(cb) : repulsor(cb);
+    const dura = DISPAROS[tipo](cb);
     // Volta o canvas para a caixa só quando não sobrar nada voando
     clearTimeout(timerTela);
     const recolher = () => {
-      if (tlArmadura?.isActive()) return;
+      if (tlTroca?.isActive()) return;
       if (haDisparo()) { timerTela = setTimeout(recolher, 250); return; }
       expandir(false);
     };
@@ -1331,7 +2308,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     bracoD.rotation.x = -pose.bracos * 0.3;
     cabeca.rotation.x -= pose.cima * 0.35;
     // Braço mirando um disparo: puxa a orientação calculada em `repulsor`
-    if (armadura) atualizarMira(dt);
+    if (armadura || destino) atualizarMira(dt);
     [bracoE, bracoD].forEach((g) => {
       const m = g.userData.mira;
       if (m.p.v > 0.001) g.quaternion.slerp(m.q, Math.min(1, m.p.v));
@@ -1353,10 +2330,25 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
         s.material.opacity = Math.min(1, forca + c * 0.7);
         s.scale.setScalar(0.4 + voo.atual * 0.5 + c * 0.9);
       });
-      if (!tlArmadura?.isActive()) olhosArm.scale.y = olhos.scale.y;
+      if (!tlTroca?.isActive()) olhosArm.scale.y = olhos.scale.y;
     }
+    // Destino: capa ondulando, palmas acendendo na carga da magia, olhos piscando junto; e o feitiço, se houver
+    if (destino || tlTroca?.isActive()) {
+      if (capa.visible && !reduzido) ondularCapa(t);
+      palmasD.forEach((s, i) => {
+        const c = i ? cargaRep.d : cargaRep.e;
+        s.material.opacity = Math.min(1, 0.12 + Math.sin(t * 2.4 + i) * 0.06 + c * 0.9);
+        s.scale.setScalar(0.3 + c * 0.9);
+      });
+      if (destino && !tlTroca?.isActive()) olhosD.scale.y = olhos.scale.y;
+      // Brilho dos olhos pulsando devagar
+      const pulso = Math.sin(t * 2.2);
+      olhosDBrilho.material.opacity = 0.5 + pulso * 0.2;
+      olhosDBrilho.scale.set(1.5 + pulso * 0.15, 0.42 + pulso * 0.06, 1);
+    }
+    atualizarFeitico(dt, t);
     // Jatos de voo (só o robô da Carreira, de armadura): baixinhos parado no ar, fortes voando, e tremulam
-    const jatoLigado = armadura && !seguirMouse && !tlArmadura?.isActive();
+    const jatoLigado = armadura && !seguirMouse && !tlTroca?.isActive();
     const empuxo = Math.max(0.28, voo.atual);
     jatos.forEach((j) => {
       j.g.visible = jatoLigado;
@@ -1381,6 +2373,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
       atualizarCargas(dt);
       atualizarRaios(dt);
       atualizarMisseis(dt);
+      atualizarOrbe(dt);
       atualizarFaiscas(dt);
     }
 
@@ -1420,6 +2413,7 @@ export function criarRobo({ canvas, reduzido, aoPassar, aoClicar, seguirMouse = 
     setFeliz,
     setDominio,
     setArmadura,
+    setDestino,
     disparar,
     acenar,
     cambalhota,

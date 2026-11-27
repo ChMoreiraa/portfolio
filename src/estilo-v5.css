@@ -4,6 +4,12 @@
 @property --acento { syntax: '<color>'; inherits: true; initial-value: #A78BFA; }
 @property --acento-2 { syntax: '<color>'; inherits: true; initial-value: #C4B5FD; }
 :root { transition: --acento 1.2s ease, --acento-2 1.2s ease; }
+/* Trajes do robô: Homem de Ferro deixa o site vermelho e dourado, Doutor Destino deixa verde (antes do laranja,
+   para o Domínio vencer se os dois estiverem ligados) */
+:root.ferro-vermelho { --acento: #FF4D4D; --acento-2: #F5C95A; }
+:root[data-theme='light'].ferro-vermelho { --acento: #C8102E; --acento-2: #B8860B; }
+:root.destino-verde { --acento: #3DDC84; --acento-2: #8AF0B5; }
+:root[data-theme='light'].destino-verde { --acento: #15894A; --acento-2: #2FB36B; }
 :root.dominio-laranja { --acento: #FF8A1F; --acento-2: #FFB347; }
 :root[data-theme='light'].dominio-laranja { --acento: #E8650A; --acento-2: #F08A2B; }
 .dominio-aviso {

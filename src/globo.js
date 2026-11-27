@@ -80,6 +80,18 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     dark: { ponto: '#D2C7FF', oceano: '#0E0D13', atm: '#8B6CFF', arco: '#C4B5FD', base: '#F5C95A' },
     light: { ponto: '#5B3FE0', oceano: '#F4F2ED', atm: '#7C5CFF', arco: '#6D4AFF', base: '#C2850F' },
   };
+  // Trajes do robô: Homem de Ferro (vermelho e dourado) e Doutor Destino (verde). O Domínio, laranja, vence.
+  const coresTraje = {
+    ferro: {
+      dark: { ponto: '#FFC2C2', atm: '#E11D48', arco: '#F5C95A' },
+      light: { ponto: '#B91C1C', atm: '#DC2626', arco: '#D97706' },
+    },
+    destino: {
+      dark: { ponto: '#B8FFD0', atm: '#22C55E', arco: '#6EE7A0' },
+      light: { ponto: '#15803D', atm: '#16A34A', arco: '#22C55E' },
+    },
+  };
+  let trajeG = null, dominioG = false;
 
   // Esfera do oceano: esconde os pontos do lado de trás
   const oceanoMat = new THREE.MeshBasicMaterial({ color: '#0E0D13' });
@@ -197,7 +209,7 @@ export function criarGlobo({ canvas, reduzido, tema }) {
   let temaG = tema;
   function aplicarTema(novo) {
     temaG = novo;
-    const c = cores[novo];
+    const c = trajeG ? { ...cores[novo], ...coresTraje[trajeG][novo] } : cores[novo];
     pUni.uCor.value.set(c.ponto);
     oceanoMat.color.set(c.oceano);
     atmUni.uCor.value.set(c.atm);
@@ -206,6 +218,12 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     marcadores.slice(1).forEach((m) => { m.nucleo.material.color.set(c.arco); m.pulso.material.color.set(c.arco); });
     marcadores[0].nucleo.material.color.set(c.base);
     marcadores[0].pulso.material.color.set(c.base);
+    if (dominioG) pintarDominio();
+  }
+  function pintarDominio() {
+    pUni.uCor.value.set('#FFC08A');
+    atmUni.uCor.value.set('#FF7A18');
+    arcoUni.uCor.value.set('#FFB347');
   }
   aplicarTema(tema);
 
@@ -288,12 +306,8 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     base: null,
     aoQuadro: null,
     setTema: aplicarTema,
-    setDominio(on) {
-      if (!on) return aplicarTema(temaG);
-      pUni.uCor.value.set('#FFC08A');
-      atmUni.uCor.value.set('#FF7A18');
-      arcoUni.uCor.value.set('#FFB347');
-    },
+    setDominio(on) { dominioG = on; aplicarTema(temaG); },
+    setTraje(qual) { trajeG = qual; aplicarTema(temaG); },
     destruir() { rodando = false; ro.disconnect(); io.disconnect(); renderer.dispose(); },
   };
   return api;

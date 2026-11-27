@@ -19,6 +19,7 @@ export function ligarVooCarreira({ raiz, gsap, ScrollTrigger, reduzido, t }) {
   let robo = null;
   let dominio = false; // Expansão de Domínio ligada (o robô fica dourado)
   let armadura = false; // armadura do Homem de Ferro, ligada pelo botão do topo
+  let destino = false; // traje do Doutor Destino, idem
 
   // ---------- Medidas (posição de layout: ignora o deslize de entrada dos cards) ----------
   let cache = null;
@@ -274,6 +275,7 @@ export function ligarVooCarreira({ raiz, gsap, ScrollTrigger, reduzido, t }) {
     caixa.classList.add('pronto');
     if (dominio) robo.setDominio(true);
     if (armadura) robo.setArmadura(true, { instantaneo: true });
+    if (destino) robo.setDestino(true, { instantaneo: true });
   }
 
   function api() {
@@ -281,6 +283,7 @@ export function ligarVooCarreira({ raiz, gsap, ScrollTrigger, reduzido, t }) {
       setDominio(v) { dominio = v; robo?.setDominio(v); },
       // Quem aperta o botão está no topo, longe daqui: veste na hora, sem animação
       setArmadura(v) { armadura = v; robo?.setArmadura(v, { instantaneo: true }); },
+      setDestino(v) { destino = v; robo?.setDestino(v, { instantaneo: true }); },
     };
   }
   return api();
