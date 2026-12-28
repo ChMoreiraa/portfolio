@@ -1,0 +1,88 @@
+/* Foto de armadura do Sobre: camadas do capacete, íris, luz do propulsor e joias orbitando a mão. */
+.sobre__grade { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); }
+.flutua { --luz: #7FD8FF; max-width: min(520px, calc((100svh - 100px) * 2 / 3)); aspect-ratio: 2 / 3; }
+
+.flutua__sombra { display: none; } /* a cintura some no ar: sombra no chão não fecha */
+
+.heroi {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A foto termina reta na cintura: some aos poucos. A máscara fica só nela: no conjunto, era refeita a cada quadro */
+.heroi #foto { -webkit-mask-image: linear-gradient(#000 80%, transparent 99%); mask-image: linear-gradient(#000 80%, transparent 99%); }
+.heroi:focus-visible { outline: 2px solid var(--acento); outline-offset: 6px; border-radius: 24px; }
+.heroi__camadas { position: absolute; inset: 0; display: block; isolation: isolate; }
+.flutua__corpo .heroi img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; filter: none; pointer-events: none; }
+
+.heroi__olho {
+  position: absolute; width: 8.203%; height: 2.865%; overflow: hidden;
+  -webkit-mask: var(--abertura) center / 100% 100% no-repeat; mask: var(--abertura) center / 100% 100% no-repeat;
+}
+.heroi__olho--e { left: 45.508%; top: 22.917%; --abertura: url('/armadura/olho-e.webp'); }
+.heroi__olho--d { left: 60.547%; top: 23.438%; --abertura: url('/armadura/olho-d.webp'); }
+
+/* Recorte da cabeça e do pescoço: 530×740 a partir de (320, 20) na foto de 1024×1536 (ver nano.js) */
+.heroi__nano { position: absolute; left: 31.25%; top: 1.302%; width: 51.758%; height: 48.177%; visibility: hidden; pointer-events: none; }
+.heroi__luz { opacity: 0; will-change: opacity; }
+.heroi__luz { position: absolute; inset: 0; }
+.heroi__luz::before {
+  content: ''; position: absolute; left: 42%; top: 20%; width: 31%; height: 9%; mix-blend-mode: screen;
+  background: radial-gradient(closest-side at 19% 52%, rgba(120, 215, 255, 0.75), transparent), radial-gradient(closest-side at 78% 60%, rgba(120, 215, 255, 0.75), transparent);
+}
+
+/* Luz da palma e do reator: a cor muda com a joia acesa */
+.heroi__tom, .heroi__palma { position: absolute; border-radius: 50%; aspect-ratio: 1; pointer-events: none; }
+.heroi__tom { background: radial-gradient(closest-side, var(--luz) 45%, transparent); mix-blend-mode: color; opacity: 0; transition: opacity 0.4s; }
+.heroi__tom--palma { width: 24%; left: 14.4%; top: 56.1%; }
+.heroi__tom--reator { width: 26%; left: 60.8%; top: 55.4%; }
+.com-joia .heroi__tom { opacity: 1; }
+.heroi__palma {
+  width: 34%; left: 9.4%; top: 52.8%; mix-blend-mode: screen; opacity: 0.55; animation: palmaPulsa 2.6s ease-in-out infinite;
+  background: radial-gradient(closest-side, #fff 6%, color-mix(in srgb, var(--luz) 85%, transparent) 24%, color-mix(in srgb, var(--luz) 26%, transparent) 55%, transparent);
+}
+@keyframes palmaPulsa { 50% { filter: brightness(1.35); } }
+.heroi__mira { position: absolute; left: 10%; top: 54%; width: 32%; height: 20%; pointer-events: none; }
+
+/* Joias */
+.joias { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.joia {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; color: var(--cor);
+  cursor: pointer; pointer-events: auto; will-change: transform;
+}
+.joia:focus { outline: none; }
+.joia__in {
+  position: absolute; left: -29px; top: -29px; width: 58px; height: 58px; display: grid; place-items: center;
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--cor) 75%, transparent)) drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+  transition: scale 0.45s var(--ease-out), filter 0.3s;
+}
+.joia__in::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; } /* área de toque maior que a pedra */
+.joia__pedra { position: absolute; inset: 0; width: 100%; height: 100%; }
+.joia__icone { position: relative; width: 27px; height: 27px; fill: #fff; }
+.joia__icone path { fill: #fff; }
+.joia small {
+  position: absolute; left: 0; top: 44px; translate: -50% 0; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  font: 600 11px var(--mono); color: #0E0D13; background: var(--cor); opacity: 0; scale: 0.85; pointer-events: none;
+  transition: opacity 0.25s, scale 0.3s var(--ease-out);
+}
+.joia.acesa .joia__in {
+  scale: 1.38; filter: brightness(1.12) drop-shadow(0 0 22px var(--cor)) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
+}
+.joia.acesa small { opacity: 1; scale: 1; }
+.joia:focus-visible .joia__in { outline: 2px solid #fff; outline-offset: 4px; border-radius: 16px; }
+.joias__feixe {
+  position: absolute; left: 0; top: -2px; height: 4px; border-radius: 4px; transform-origin: 0 50%; opacity: 0; transition: opacity 0.25s;
+  background: linear-gradient(90deg, #fff, var(--luz)); box-shadow: 0 0 14px 2px var(--luz); z-index: 1;
+}
+.com-joia .joias__feixe { opacity: 0.85; }
+
+@media (max-width: 860px) {
+  .sobre__grade { grid-template-columns: 1fr; }
+  .flutua { max-width: 420px; } /* empilhado: a largura manda, a altura da tela não */
+}
+@media (max-width: 560px) {
+  .flutua { max-width: 330px; }
+  .joia__in { left: -23px; top: -23px; width: 46px; height: 46px; }
+  .joia__icone { width: 22px; height: 22px; }
+  .joia small { top: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { .heroi__palma { animation: none; } }

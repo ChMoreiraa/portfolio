@@ -12,6 +12,8 @@ import { renderBarbu, ligarBarbu, vitrineBarbu, ajustarVitrine } from './barbu.j
 import './estilo-barbu.css';
 import './estilo-aparelhos.css';
 import './estilo-responsivo.css';
+import './estilo-heroi.css';
+import { ligarHeroi } from './heroi.js';
 import { notebook, palco, ligarAparelhos } from './aparelhos.js';
 import { ligarVooCarreira } from './voo-carreira.js';
 import { areas, iconeCatalogo, corDe } from './catalogo.js';
@@ -732,12 +734,6 @@ function animarHome() {
       const r = $("#flutua").getBoundingClientRect();
       const dx = (e.clientX - (r.left + r.width / 2)) / innerWidth;
       fx(dx * 30); fr(dx * 14);
-      // Os ícones andam no sentido contrário, cada um com sua profundidade
-      const dy = (e.clientY - (r.top + r.height / 2)) / innerHeight;
-      $$('#flutua-icones .ficone').forEach((el) => {
-        const z = Number(el.dataset.z) || 1;
-        gsap.to(el, { x: -dx * 46 * z, y: -dy * 30 * z, duration: 1.4, ease: 'power3.out', overwrite: 'auto' });
-      });
     });
   }
 
@@ -1109,35 +1105,12 @@ function toast(msg) {
     .to(el, { y: 24, opacity: 0, duration: 0.4, ease: 'power2.in' }, 2.2);
 }
 
-// Ícones "jogados" em volta da foto do Sobre: posição (%), giro, profundidade e ritmo de cada um
-const ICONES_FOTO = [
-  { nome: 'Python', x: 4, y: 20, r: -10, z: 1.2, d: 5.6 },
-  { nome: 'Claude', x: 90, y: 13, r: 9, z: 0.8, d: 6.4 },
-  { nome: 'Java', x: -3, y: 55, r: 7, z: 0.9, d: 7.1 },
-  { nome: 'PostgreSQL', x: 95, y: 47, r: -8, z: 1.3, d: 5.9 },
-  { nome: 'GitHub', x: 9, y: 83, r: 12, z: 1, d: 6.8 },
-  { nome: 'Node.js', x: 86, y: 79, r: -6, z: 1.1, d: 6.1 },
-];
-function montarIconesFoto() {
-  const todos = areas.flatMap((a) => a.itens);
-  $('#flutua-icones').innerHTML = ICONES_FOTO.map((c, i) => {
-    const k = todos.find((x) => x.nome === c.nome);
-    if (!k) return '';
-    return `<span class="ficone" style="--x:${c.x}%;--y:${c.y}%;--r:${c.r}deg;--d:${c.d}s;--atraso:${-i * 0.9}s;--cor:${corDe(k)}" data-z="${c.z}">
-      <span class="ficone__in">${iconeCatalogo(k)}</span><small>${k.nome}</small>
-    </span>`;
-  }).join('');
-}
-
 function ligarPerfil() {
   $('#email-txt').textContent = perfil.email;
   $('#btn-linkedin').href = perfil.linkedin;
   $('#btn-github').href = perfil.github;
   atualizarWhats();
-  const foto = $('#foto');
-  foto.addEventListener('load', () => $('#flutua').classList.remove('sem-foto'));
-  montarIconesFoto();
-  if (perfil.foto) foto.src = perfil.foto;
+  if (perfil.foto) ligarHeroi({ foto: perfil.foto, reduzido, ponteiroFino });
   $('#btn-email').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(perfil.email);

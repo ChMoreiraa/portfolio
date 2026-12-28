@@ -58,6 +58,8 @@ As rotas são `/` e `/trabalhos/<projeto>`. O `public/_redirects` faz qualquer r
 - O **Ultron**, que aparece no case do time de agentes, é um projeto do Vitor. Eu uso um fork dele.
 - Ícones: [Simple Icons](https://simpleicons.org), [Devicon](https://devicon.dev) e
   [Material Design Icons](https://fonts.google.com/icons).
+- Capacete da foto de armadura: adaptado de [Iron-Man Mark 85 | Damage Battle Edition](https://sketchfab.com/3d-models/iron-man-mark-85-damage-battle-edition-60d684546d5c45538a1fe6dc8a8c014d),
+  de 9A Films / Nihar Arora, licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Fontes: Instrument Serif, Geist e Geist Mono.
 
 Fique à vontade pra olhar o código e se inspirar. Só peço que não copie os textos, a foto e os projetos, que

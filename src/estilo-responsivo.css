@@ -78,9 +78,6 @@ html, body { overflow-x: clip; }
   .numero b { font-size: 36px; }
   .numero span { font-size: 11.5px; margin-top: 6px; line-height: 1.3; }
   .numero__dica { display: none; }
-  .flutua { max-width: 250px; }
-  .ficone__in { width: 46px; height: 46px; border-radius: 14px; }
-  .ficone__in img, .ficone__in svg { width: 24px; height: 24px; }
   /* Idiomas: sigla · nome · nível na mesma linha, barra inteira embaixo */
   .idiomas li { row-gap: 8px; }
   .idioma__nivel { grid-row: 1; grid-column: 3; }

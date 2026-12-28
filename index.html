@@ -194,9 +194,22 @@
           </div>
           <figure class="flutua sem-foto" id="flutua">
             <div class="flutua__aura" aria-hidden="true"></div>
-            <div class="flutua__icones" id="flutua-icones" aria-hidden="true"></div>
             <div class="flutua__corpo" id="flutua-corpo">
-              <img id="foto" alt="Carlos Henrique Moreira" />
+              <button class="heroi" id="heroi" type="button" aria-pressed="false" data-cursor="cursor.fecharCapacete" data-i18n-attr="aria-label:ui.capacete">
+                <span class="heroi__camadas">
+                  <img id="foto" alt="" draggable="false" />
+                  <span class="heroi__olho heroi__olho--e"><img data-camada="iris-e" alt="" draggable="false" /></span>
+                  <span class="heroi__olho heroi__olho--d"><img data-camada="iris-d" alt="" draggable="false" /></span>
+                  <img class="heroi__cabelo" data-camada="cabelo" alt="" draggable="false" />
+                  <canvas class="heroi__nano" aria-hidden="true"></canvas>
+                  <span class="heroi__luz"><img data-camada="olhos-luz" alt="" draggable="false" /></span>
+                  <span class="heroi__tom heroi__tom--palma"></span>
+                  <span class="heroi__tom heroi__tom--reator"></span>
+                  <span class="heroi__palma"></span>
+                  <span class="heroi__mira"></span>
+                </span>
+              </button>
+              <div class="joias" id="joias"><i class="joias__feixe" aria-hidden="true"></i></div>
               <span class="flutua__mono" aria-hidden="true">CH</span>
             </div>
             <div class="flutua__sombra" aria-hidden="true"></div>
@@ -370,6 +383,7 @@
   <footer class="rodape container mono">
     <span>© 2026 Carlos Henrique Moreira</span>
     <span data-i18n="rodape.feito"></span>
+    <span class="rodape__credito"><span data-i18n="rodape.capacete"></span> <a href="https://sketchfab.com/3d-models/iron-man-mark-85-damage-battle-edition-60d684546d5c45538a1fe6dc8a8c014d" target="_blank" rel="noopener">9A Films / Nihar Arora</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <span data-i18n="rodape.adaptado"></span></span>
     <button class="rodape__egg" type="button" title="領域展開"><small data-i18n="rodape.clique">clique</small><span>r·y·o·i·k·i</span></button>
     <a href="#" id="topo-link" data-i18n="rodape.topo"></a>
   </footer>
