@@ -211,3 +211,4 @@
 @media (max-width: 400px) {
   .bbs__fone { width: 290px; height: 580px; }
 }
+@keyframes entraLog { from { opacity: 0; transform: translateX(-6px); } }

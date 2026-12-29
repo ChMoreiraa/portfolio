@@ -2,10 +2,10 @@ import './estilo.css';
 import './estilo-v3.css';
 import './estilo-v4.css';
 import './estilo-v5.css';
-import './estilo-fluxo.css';
+import './estilo-oficina.css';
 import './estilo-demos.css';
 import './estilo-catalogo.css';
-import { montarFluxo } from './fluxo.js';
+import { montarOficina } from './oficina.js';
 import { criarCarga } from './carga.js';
 import { renderTime, ligarTime } from './demos.js';
 import { renderBarbu, ligarBarbu, vitrineBarbu, ajustarVitrine } from './barbu.js';
@@ -39,6 +39,7 @@ const ponteiroFino = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const EASE = 'expo.inOut';
 
 let lenis = null;
+let oficina = null; // seção "Como eu trabalho" (oficina.js)
 let robo = null;
 let roboCarreira = null; // o robô que voa pela Carreira
 let carga = { pronto() {}, fim: Promise.resolve(), aberta: Promise.resolve() };
@@ -250,6 +251,16 @@ async function renderStack() {
         gsap.fromTo(nome, { yPercent: 40, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.45, ease: 'expo.out' });
         clique(1400 + Math.random() * 400, 0.03, forte ? 0.05 : 0.025);
       }
+    },
+    aoReator: (fase) => {
+      if (fase === 'saiu') return padrao();
+      if (fase === 'descarga') return impacto();
+      ultimo = null;
+      cat.textContent = '';
+      nome.textContent = t('stacks.reator');
+      uso.textContent = t(fase === 'carga' ? 'stacks.reatorCarga' : toque ? 'stacks.reatorUsoToque' : 'stacks.reatorUso');
+      $('#kb3d').style.setProperty('--luz', '#5cc4ff');
+      if (fase === 'carga') { cargaTiro(1.5); servo(1.5); }
     },
   });
   kb3d?.setTema(html.dataset.theme);
@@ -1052,7 +1063,7 @@ function ligarControles() {
   });
   aoTrocarIdioma(() => {
     renderGrade();
-    montarFluxo($('#fluxo-raiz'), { idioma: getIdioma(), reduzido, clique, aoMudarAltura: () => { lenis?.resize(); ScrollTrigger.refresh(); } });
+    oficina?.traduzir(getIdioma());
     $$('#grade .card').forEach((el) => gsap.set(el, { clearProps: 'all' }));
     $$('#teclado .tecla:not(.tecla--mod)').forEach((el) => {
       const k = teclaDe(el);
@@ -1324,7 +1335,11 @@ function iniciar() {
   renderGrade();
   renderStack();
   renderCarreira();
-  montarFluxo($('#fluxo-raiz'), { idioma: getIdioma(), reduzido, clique, aoMudarAltura: () => { lenis?.resize(); ScrollTrigger.refresh(); } });
+  oficina = montarOficina($('#fluxo-raiz'), {
+  idioma: getIdioma(), reduzido,
+  rolar: (y) => { if (lenis) lenis.scrollTo(y, { duration: 1.8, force: true }); else scrollTo(0, y); },
+  aoMudarAltura: () => { lenis?.resize(); ScrollTrigger.refresh(); },
+});
   aplicar();
   ligarPerfil();
   ligarForm();

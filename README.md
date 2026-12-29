@@ -11,16 +11,17 @@ site leve.
 
 - **Robô 3D no topo.** Ele acorda na tela de carregamento, segue o cursor, pisca e fala quando você clica nele.
 - **Teclado 3D nas stacks.** Cada tecla é uma tecnologia que eu uso. Dá pra apertar, arrastar ou digitar no
-  seu teclado. Embaixo tem o catálogo completo, separado por área.
+  seu teclado. Clicando no reator da base, ele carrega e solta uma descarga nas teclas. Embaixo tem o
+  catálogo completo, separado por área.
 - **Cases com demo de verdade:**
   - **CEPFlow** roda o front real dentro de um celular, chamando a API no ar (e o Swagger numa aba ao lado).
   - **Barbú** é o app de agendamento em Flutter recriado pro navegador, com um painel mostrando o que ele grava
     no Firestore e o webhook que manda pro n8n.
   - **Time de agentes** tem uma simulação do planejador e dos agentes trabalhando.
   - **LibrasFlow**, meu TCC, abre a demo pública de reconhecimento de Libras.
-- **Como eu trabalho**, desenhado como um fluxo no estilo n8n. Dá pra arrastar os nós e executar o fluxo.
+- **Como eu trabalho**, contado como a montagem de uma armadura: a rolagem leva do holograma à entrega, e o reator pula de passo.
 - Planeta em pontos no contato, aurora no fundo que muda de cor por seção, tema claro e escuro, PT e EN.
-- Funciona bem no celular: menu de tela cheia, teclado ajustado e o fluxo fica na vertical.
+- Funciona bem no celular: menu de tela cheia, teclado ajustado e a armadura fica em cima do texto.
 
 E tem um segredo. Se não achar, olha o rodapé.
 
@@ -44,9 +45,9 @@ npm run preview  # serve o build pra conferir
 | Página, rotas e animações | `src/main.js` |
 | Tela de carregamento | `src/carga.js` |
 | Robô e planeta | `src/robo.js`, `src/globo.js` |
-| Teclado 3D e catálogo de stacks | `src/teclado3d.js`, `src/catalogo.js` |
+| Teclado 3D e catálogo de stacks | `src/teclado3d.js`, `src/teclado-stark.js`, `src/reator3d.js`, `src/catalogo.js` |
 | Fundo (aurora e constelação) | `src/fundo.js` |
-| Fluxo do "Como eu trabalho" | `src/fluxo.js` |
+| Armadura do "Como eu trabalho" | `src/oficina.js` e `src/oficina3d.js` |
 | Demo do Barbú e do time de agentes | `src/barbu.js`, `src/demos.js` |
 | Estilos | `src/estilo*.css` (as cores ficam em `:root`, no `estilo.css`) |
 
@@ -58,7 +59,7 @@ As rotas são `/` e `/trabalhos/<projeto>`. O `public/_redirects` faz qualquer r
 - O **Ultron**, que aparece no case do time de agentes, é um projeto do Vitor. Eu uso um fork dele.
 - Ícones: [Simple Icons](https://simpleicons.org), [Devicon](https://devicon.dev) e
   [Material Design Icons](https://fonts.google.com/icons).
-- Capacete da foto de armadura: adaptado de [Iron-Man Mark 85 | Damage Battle Edition](https://sketchfab.com/3d-models/iron-man-mark-85-damage-battle-edition-60d684546d5c45538a1fe6dc8a8c014d),
+- Capacete da foto de armadura e armadura do "Como eu trabalho": adaptados de [Iron-Man Mark 85 | Damage Battle Edition](https://sketchfab.com/3d-models/iron-man-mark-85-damage-battle-edition-60d684546d5c45538a1fe6dc8a8c014d),
   de 9A Films / Nihar Arora, licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Fontes: Instrument Serif, Geist e Geist Mono.
 

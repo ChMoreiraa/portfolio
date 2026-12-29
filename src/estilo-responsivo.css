@@ -57,7 +57,7 @@ html, body { overflow-x: clip; }
      andava sem o ScrollTrigger saber e o robô da Carreira se perdia */
   .kb3d__nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kb3d__uso { line-height: 1.5; min-height: 3em; }
-  #kb3d-canvas { --folga: 0px; position: relative; height: auto; aspect-ratio: 1 / 0.86; max-height: 72vh; }
+  #kb3d-canvas { --folga: 0px; --topo: 20%; position: relative; top: 0; height: auto; aspect-ratio: 1 / 1.075; max-height: 90vh; margin-top: -21.5%; }
   .cfx__palco, .bbx__lado-fone { justify-self: center; }
 }
 
