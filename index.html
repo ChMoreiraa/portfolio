@@ -280,7 +280,9 @@
           <h2 class="secao__titulo" data-split data-i18n="trab.titulo"></h2>
           <p class="secao__sub" data-i18n="trab.sub" data-reveal></p>
         </header>
-        <div class="grade" id="grade"></div>
+        <div class="carrossel" id="carrossel" role="group">
+          <div class="grade" id="grade"></div>
+        </div>
       </section>
 
       <section class="secao container" id="processo">
@@ -309,9 +311,15 @@
           <div class="contato__texto">
             <h2 class="contato__titulo"><span class="ln"><span data-i18n="contato.titulo1"></span></span><span class="ln"><em data-i18n="contato.titulo2"></em></span></h2>
             <p class="contato__sub" data-reveal data-i18n="contato.sub"></p>
-            <form class="form" id="form-contato" name="contato" method="POST" data-netlify="true" netlify-honeypot="bot-field" novalidate data-reveal>
+            <form class="form chamada" id="form-contato" name="contato" method="POST" data-netlify="true" netlify-honeypot="bot-field" novalidate data-reveal>
               <input type="hidden" name="form-name" value="contato" />
               <p class="form__mel" aria-hidden="true"><label>Não preencha <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+              <div class="chamada__topo" aria-hidden="true">
+                <i class="chamada__nucleo"></i>
+                <p class="chamada__quem mono"><b>J.A.R.V.I.S.</b><span class="chamada__estado"></span></p>
+                <div class="chamada__lado"><canvas class="chamada__onda"></canvas><span class="chamada__tempo mono">00:00</span></div>
+                <p class="chamada__fala"><span></span></p>
+              </div>
               <div class="form__duo">
                 <label class="campo"><span class="mono" data-i18n="form.nome"></span><input name="nome" autocomplete="name" required /><em class="campo__erro"></em></label>
                 <label class="campo"><span class="mono" data-i18n="form.email"></span><input name="email" type="email" autocomplete="email" required /><em class="campo__erro"></em></label>
@@ -326,7 +334,7 @@
               </fieldset>
               <label class="campo"><span class="mono" data-i18n="form.msg"></span><textarea name="mensagem" rows="5" required data-i18n-attr="placeholder:form.msgPh"></textarea><em class="campo__erro"></em></label>
               <div class="form__rodape">
-                <button class="btn btn--cheio form__enviar" type="submit"><span class="form__txt" data-i18n="form.enviar"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
+                <button class="btn btn--cheio form__enviar" type="submit"><span class="form__txt" data-i18n="form.enviar"></span><i class="form__reator" aria-hidden="true"></i></button>
                 <p class="form__status mono" id="form-status" role="status" aria-live="polite"></p>
               </div>
             </form>
@@ -334,7 +342,7 @@
           <div class="contato__lado">
             <figure class="contato__globo">
               <canvas id="globo" aria-label="Planeta 3D: arraste para girar"></canvas>
-              <span class="globo__base mono" id="globo-base"><i></i>São José dos Campos</span>
+              <span class="globo__base mono" id="globo-base"><i></i><span>São José dos Campos<small data-i18n="contato.coord"></small></span></span>
               <figcaption class="mono"><span data-i18n="contato.globo"></span> <b data-i18n="contato.arraste"></b></figcaption>
             </figure>
             <div class="dados" data-reveal>
@@ -384,6 +392,7 @@
     <span>© 2026 Carlos Henrique Moreira</span>
     <span data-i18n="rodape.feito"></span>
     <span class="rodape__credito"><span data-i18n="rodape.capacete"></span> <a href="https://sketchfab.com/3d-models/iron-man-mark-85-damage-battle-edition-60d684546d5c45538a1fe6dc8a8c014d" target="_blank" rel="noopener">9A Films / Nihar Arora</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <span data-i18n="rodape.adaptado"></span></span>
+      <span class="rodape__credito"><span data-i18n="rodape.hangar"></span> Mark 1, <a href="https://sketchfab.com/3d-models/iron-man-mark-1-2e9c926f1fde493d801d67e3e1443dd6" target="_blank" rel="noopener">Can U Be</a> · Mark 7, <a href="https://sketchfab.com/3d-models/iron-man-mark-7subsurf-a13c067e70814dc7b2ebc3f0ace10961" target="_blank" rel="noopener">benjamin.borromeo</a> · Mark 46, <a href="https://sketchfab.com/3d-models/iron-man-mark-46-ac34a9dfbd5347d0814bff7793a8310b" target="_blank" rel="noopener">jamesmiller</a> · Hulkbuster, <a href="https://sketchfab.com/3d-models/hulkbuster-df5cb1a239f24919b6e62a82beabecf7" target="_blank" rel="noopener">Grant Riley</a> · Suit Light, <a href="https://sketchfab.com/3d-models/iron-man-suit-light-old-fortnite-asset-695f8c070eac43349fd62c8561469498" target="_blank" rel="noopener">El_Scrubster</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <span data-i18n="rodape.adaptado"></span></span>
     <button class="rodape__egg" type="button" title="領域展開"><small data-i18n="rodape.clique">clique</small><span>r·y·o·i·k·i</span></button>
     <a href="#" id="topo-link" data-i18n="rodape.topo"></a>
   </footer>

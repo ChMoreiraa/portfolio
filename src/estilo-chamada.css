@@ -1,0 +1,78 @@
+/* Contato: painel de chamada do J.A.R.V.I.S. e holograma do planeta */
+.contato { --holo: #6fcbff; --holo-txt: #a9e0ff; --vidro: rgba(9, 18, 32, 0.72); --vidro-campo: rgba(111, 203, 255, 0.05); --holo-linha: rgba(111, 203, 255, 0.24); }
+:root[data-theme='light'] .contato { --holo: #0a78b5; --holo-txt: #075a89; --vidro: rgba(244, 250, 253, 0.8); --vidro-campo: rgba(10, 120, 181, 0.05); --holo-linha: rgba(10, 120, 181, 0.28); }
+
+.chamada {
+  padding: 24px; border-radius: 20px; border: 1px solid var(--holo-linha); background: var(--vidro); backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 60px -30px var(--holo), 0 30px 70px -45px var(--holo);
+}
+/* Cantos marcados, como a moldura de um visor */
+.chamada::before {
+  content: ''; position: absolute; inset: -1px; border-radius: 20px; pointer-events: none; border: 2px solid var(--holo);
+  mask: conic-gradient(#000 0 0) 0 0 / 34px 34px no-repeat, conic-gradient(#000 0 0) 100% 0 / 34px 34px no-repeat,
+    conic-gradient(#000 0 0) 0 100% / 34px 34px no-repeat, conic-gradient(#000 0 0) 100% 100% / 34px 34px no-repeat;
+}
+.chamada__topo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding-bottom: 18px; border-bottom: 1px solid var(--holo-linha); }
+.chamada__nucleo { position: relative; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--holo-linha); }
+.chamada__nucleo::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 2px dashed var(--holo); opacity: 0.75; animation: cham-gira 14s linear infinite; }
+.chamada__nucleo::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: radial-gradient(#fff, var(--holo) 62%); box-shadow: 0 0 16px var(--holo); animation: cham-pulsa 2.6s ease-in-out infinite; }
+.chamada__quem { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 11.5px; color: var(--suave); }
+.chamada__quem b { font-size: 14px; font-weight: 500; color: var(--holo-txt); }
+.chamada__lado { display: flex; align-items: center; gap: 14px; }
+.chamada__onda { width: 118px; height: 30px; color: var(--holo); }
+.chamada__tempo { min-width: 5ch; font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.chamada__fala { grid-column: 1 / -1; min-height: 3em; margin-top: 12px; font-size: 17px; line-height: 1.5; color: var(--texto); }
+.chamada__fala::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 4px; vertical-align: -0.14em; background: var(--holo); animation: cham-cursor 1s steps(2) infinite; }
+.chamada[data-tom='erro'] { --holo: #ff7a66; }
+.chamada[data-tom='erro'] .chamada__fala { color: #ff9c8c; }
+:root[data-theme='light'] .chamada[data-tom='erro'] { --holo: #c93a24; }
+:root[data-theme='light'] .chamada[data-tom='erro'] .chamada__fala { color: #a82f1c; }
+.chamada .campo { transition: none; }
+.chamada .campo > span, .chamada .campo legend { color: var(--suave); }
+.chamada .campo input, .chamada .campo textarea { background: var(--vidro-campo); border-color: var(--holo-linha); }
+.chamada .campo input:focus, .chamada .campo textarea:focus { border-color: var(--holo); box-shadow: 0 0 0 4px color-mix(in oklab, var(--holo) 16%, transparent); }
+.chamada .campo.invalido input, .chamada .campo.invalido textarea { border-color: #F87171; }
+.chamada .chip-op span { border-color: var(--holo-linha); }
+.chamada .chip-op input:checked + span { background: var(--holo); border-color: var(--holo); color: #04121f; }
+:root[data-theme='light'] .chamada .chip-op input:checked + span { color: #fff; }
+
+:root[data-theme='light'] .chamada .form__status.ok { color: #0b7a53; }
+:root[data-theme='light'] .chamada .form__status.erro { color: #b3261e; }
+
+/* O botão carrega como um reator */
+.form__reator { position: relative; width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid currentColor; opacity: 0.8; }
+.form__reator::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: currentColor; transition: background-color 0.3s, box-shadow 0.3s; }
+.form__reator::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; border-top-color: #38b6ff; border-right-color: #38b6ff; opacity: 0; }
+.chamada--pronta .form__reator, .chamada--envia .form__reator { opacity: 1; }
+.chamada--pronta .form__reator::before, .chamada--envia .form__reator::before { background: #38b6ff; box-shadow: 0 0 10px #38b6ff; }
+.chamada--envia .form__reator::after { opacity: 1; animation: cham-gira 0.5s linear infinite; }
+.chamada--envia .form__enviar { box-shadow: 0 0 34px -4px #38b6ff; }
+.chamada__sinal { position: fixed; left: -90px; top: -3px; z-index: 150; width: 90px; height: 6px; border-radius: 6px; pointer-events: none; transform-origin: 100% 50%; background: linear-gradient(90deg, transparent, #38b6ff 70%, #fff); box-shadow: 0 0 20px #38b6ff; }
+
+/* Rótulo do ponto no holograma */
+.contato .globo__base small { display: block; font-size: 10px; opacity: 0.7; }
+
+@keyframes cham-gira { to { rotate: 360deg; } }
+@keyframes cham-pulsa { 50% { scale: 0.82; opacity: 0.75; } }
+@keyframes cham-cursor { 50% { opacity: 0; } }
+@media (max-width: 620px) {
+  .chamada { padding: 18px 16px; }
+  .chamada__onda { width: 70px; }
+  .chamada__fala { font-size: 16px; min-height: 4.5em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chamada__nucleo::before, .chamada__nucleo::after, .chamada__fala::after, .chamada--envia .form__reator::after { animation: none; }
+}
+
+/* Em duas colunas: o planeta fica ao lado do botão de enviar e a fala acompanha a rolagem,
+   para o envio acontecer inteiro na tela */
+@media (min-width: 861px) {
+  .contato__lado { justify-content: space-between; height: 100%; }
+  .contato__lado .dados { order: -1; }
+}
+@media (min-width: 861px) and (min-height: 620px) {
+  .chamada__topo { position: sticky; top: 76px; z-index: 3; margin: -24px -24px 0; padding: 20px 24px 14px; border-radius: 20px 20px 0 0; background: #0a1524; }
+  :root[data-theme='light'] .chamada__topo { background: #eef6fa; }
+  .chamada__fala { min-height: 1.6em; }
+  .chamada .campo input, .chamada .campo textarea { scroll-margin-top: 240px; } /* o campo com foco não some atrás da fala */
+}

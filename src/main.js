@@ -3,6 +3,8 @@ import './estilo-v3.css';
 import './estilo-v4.css';
 import './estilo-v5.css';
 import './estilo-oficina.css';
+import './estilo-hangar.css';
+import './estilo-chamada.css';
 import './estilo-demos.css';
 import './estilo-catalogo.css';
 import { montarOficina } from './oficina.js';
@@ -28,6 +30,8 @@ import { visual } from './visuais.js';
 import { aplicar, registrar, t, getIdioma, setIdioma, aoTrocarIdioma } from './i18n.js';
 import { alternarSom, clique, impacto, servo, encaixe, reator, carga as cargaTiro, tiro, explosao, feitico, surge, estouroFeitico, setTrilha } from './som.js';
 import { criarFundo } from './fundo.js';
+import { criarCarrossel } from './carrossel.js';
+import { criarChamada } from './chamada.js';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -40,6 +44,8 @@ const EASE = 'expo.inOut';
 
 let lenis = null;
 let oficina = null; // seção "Como eu trabalho" (oficina.js)
+let hangar = null; // cápsulas dos Projetos (hangar3d.js)
+let carrossel = null;
 let robo = null;
 let roboCarreira = null; // o robô que voa pela Carreira
 let carga = { pronto() {}, fim: Promise.resolve(), aberta: Promise.resolve() };
@@ -82,7 +88,7 @@ const ORBITA = [[16, 26], [82, 22], [86, 70], [14, 74], [50, 12], [52, 88]];
 
 function renderGrade() {
   $('#grade').innerHTML = projetos.map((p, i) => `
-    <a class="pcard" href="/trabalhos/${p.id}" data-id="${p.id}" style="--h:${p.hue}">
+    <div class="carrossel__item"><a class="pcard" draggable="false" href="/trabalhos/${p.id}" data-id="${p.id}" style="--h:${p.hue}">
       <div class="pcard__capa">
         <div class="pcard__grade" aria-hidden="true"></div>
         <div class="pcard__luz" aria-hidden="true"></div>
@@ -91,6 +97,7 @@ function renderGrade() {
         <span class="pcard__glifo"><svg viewBox="0 0 24 24" aria-hidden="true">${GLIFOS[p.id]}</svg></span>
         <span class="pcard__tipo mono">${String(i + 1).padStart(2, '0')} · ${t(`tipo.${p.tipo}`)}</span>
         ${p.vivo ? `<span class="pcard__vivo mono"><b></b>${t('card.vivo')}</span>` : ''}
+        <span class="pcard__placa mono"><svg viewBox="0 0 24 24" aria-hidden="true">${GLIFOS[p.id]}</svg>${tx(p.armadura)}</span>
       </div>
       <div class="pcard__corpo">
         <h3 class="pcard__nome">${nomeDe(p)}</h3>
@@ -101,8 +108,29 @@ function renderGrade() {
           <span class="pcard__btn"><span>${t('card.btn')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
         </div>
       </div>
-    </a>`).join('');
+    </a></div>`).join('');
   ligarPcards();
+  hangar?.religar();
+  carrossel ??= criarCarrossel({ raiz: $('#carrossel'), grade: $('#grade'), reduzido, t, aoCentro: (el) => hangar?.centro(el) });
+  carrossel.ligar();
+}
+
+// Hangar: as armaduras só são baixadas quando a seção está chegando
+function iniciarHangar() {
+  const testa = document.createElement('canvas');
+  if (!testa.getContext('webgl2')) return; // sem WebGL, ficam as capas com o símbolo do projeto
+  const olheiro = new IntersectionObserver(async ([e]) => {
+    if (!e.isIntersecting) return;
+    olheiro.disconnect();
+    await depoisDaAbertura();
+    try {
+      const { criarHangar } = await import('./hangar3d.js');
+      hangar = await criarHangar({ grade: $('#grade'), reduzido, toque: !ponteiroFino, aoAcordar: () => clique(620, 0.09, 0.02) });
+      hangar.setTema(html.dataset.theme);
+      hangar.centro(carrossel.central());
+    } catch (erro) { console.warn('hangar', erro); }
+  }, { rootMargin: '1400px 0px' });
+  olheiro.observe($('#trabalhos'));
 }
 
 // Inclinação 3D e borda que acende seguindo o mouse
@@ -639,6 +667,17 @@ function ligarRotas() {
     e.preventDefault();
     if (a.dataset.ancora) return navegar('/', { ancora: a.dataset.ancora });
     if (a.hasAttribute('data-home')) return navegar('/', { ancora: estado.vista === 'home' ? null : null });
+    if (a.classList.contains('pcard') && hangar && !reduzido) {
+      if (estado.ocupado) return;
+      estado.ocupado = true;
+      servo(0.9); cargaTiro(0.8);
+      history.pushState({}, '', href);
+      hangar.entrar(a).then(() => {
+        mostrarCase(idDaRota(href));
+        return hangar.sair();
+      }).finally(() => { estado.ocupado = false; });
+      return;
+    }
     navegar(href.split('#')[0]);
   });
   $('#topo-link').addEventListener('click', (e) => { e.preventDefault(); irPara(0, false); });
@@ -1002,6 +1041,7 @@ function definirTema(novo) {
   $('meta[name="theme-color"]').setAttribute('content', novo === 'dark' ? '#0E0D13' : '#F4F2ED');
   globo?.setTema(novo);
   kb3d?.setTema(novo);
+  hangar?.setTema(novo);
   fundo?.setTema(novo);
 }
 
@@ -1140,6 +1180,10 @@ function ligarForm() {
   const btn = $('.form__enviar', form);
   const txt = $('.form__txt', btn);
   const reEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const chamada = criarChamada({
+    form, reduzido, t, aoTrocarIdioma, email: perfil.email, getGlobo: () => globo,
+    som: { clique, carga: cargaTiro, tiro: () => tiro(), chegou: () => { clique(1320, 0.18, 0.05); clique(1760, 0.3, 0.03); } },
+  });
 
   function validar() {
     let ok = true;
@@ -1163,7 +1207,7 @@ function ligarForm() {
     e.preventDefault();
     status.textContent = '';
     status.className = 'form__status mono';
-    if (!validar()) return;
+    if (!validar()) { chamada.faltou(); return; }
     const dados = new FormData(form);
     if (dados.get('bot-field')) return;
     const modo = perfil.formulario?.modo ?? 'mailto';
@@ -1175,10 +1219,13 @@ function ligarForm() {
       location.href = `mailto:${perfil.email}?subject=${encodeURIComponent(`[Portfólio] ${assunto} · ${dados.get('nome')}`)}&body=${encodeURIComponent(corpo)}`;
       status.textContent = t('form.okMail');
       status.classList.add('ok');
+      chamada.enviando();
+      chamada.fim('okMail');
       return;
     }
 
     form.classList.add('enviando');
+    chamada.enviando();
     txt.textContent = t('form.enviando');
     try {
       let r;
@@ -1191,10 +1238,11 @@ function ligarForm() {
       form.reset();
       status.textContent = t('form.ok');
       status.classList.add('ok');
-      clique(1320, 0.12, 0.05);
+      chamada.fim('ok');
     } catch {
       status.textContent = t('form.erro');
       status.classList.add('erro');
+      chamada.fim('erro');
     } finally {
       form.classList.remove('enviando');
       txt.textContent = t('form.enviar');
@@ -1333,6 +1381,7 @@ function iniciar() {
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
   renderGrade();
+  iniciarHangar();
   renderStack();
   renderCarreira();
   oficina = montarOficina($('#fluxo-raiz'), {

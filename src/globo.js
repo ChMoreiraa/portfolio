@@ -1,4 +1,4 @@
-// Planeta em pontos com conexões partindo de São José dos Campos. Arrasta para girar.
+// Planeta em holograma (pontos, contornos e anéis) com conexões partindo de São José dos Campos. Arrasta para girar.
 import * as THREE from 'three';
 import { feature } from 'topojson-client';
 import terra from 'world-atlas/land-110m.json';
@@ -77,8 +77,8 @@ export function criarGlobo({ canvas, reduzido, tema }) {
   mundo.rotation.x = -0.18;
 
   const cores = {
-    dark: { ponto: '#D2C7FF', oceano: '#0E0D13', atm: '#8B6CFF', arco: '#C4B5FD', base: '#F5C95A' },
-    light: { ponto: '#5B3FE0', oceano: '#F4F2ED', atm: '#7C5CFF', arco: '#6D4AFF', base: '#C2850F' },
+    dark: { ponto: '#9FDFFF', oceano: '#050D18', atm: '#2F9BFF', arco: '#6FCBFF', base: '#FFD27A' },
+    light: { ponto: '#0A6FA8', oceano: '#E6F3FA', atm: '#2C9FDB', arco: '#0A78B5', base: '#C2620F' },
   };
   // Trajes do robô: Homem de Ferro (vermelho e dourado) e Doutor Destino (verde). O Domínio, laranja, vence.
   const coresTraje = {
@@ -93,9 +93,109 @@ export function criarGlobo({ canvas, reduzido, tema }) {
   };
   let trajeG = null, dominioG = false;
 
-  // Esfera do oceano: esconde os pontos do lado de trás
-  const oceanoMat = new THREE.MeshBasicMaterial({ color: '#0E0D13' });
-  globo.add(new THREE.Mesh(new THREE.SphereGeometry(R * 0.985, 64, 64), oceanoMat));
+  // Vidro do holograma: escurece o miolo e esconde arcos e anéis que passam por trás
+  const oceanoMat = new THREE.MeshBasicMaterial({ color: '#050D18', transparent: true, opacity: 0.6 });
+  const oceano = new THREE.Mesh(new THREE.SphereGeometry(R * 0.985, 64, 64), oceanoMat);
+  oceano.renderOrder = -2;
+  globo.add(oceano);
+
+  // Tudo que é luz na superfície: o lado de trás aparece fraco, uma varredura passa e a onda do sinal se espalha
+  const base = vetor(BASE.lat, BASE.lon, R * 1.002);
+  const holo = { uT: { value: 0 }, uCor: { value: new THREE.Color() }, uOnda: { value: -1 }, uBase: { value: base.clone().normalize() }, uPx: { value: renderer.getPixelRatio() } };
+  const luzHolo = (frente, tras, ponto) => new THREE.ShaderMaterial({
+    uniforms: holo, transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: /* glsl */ `
+      uniform float uPx, uT, uOnda; uniform vec3 uBase; varying float vA; varying float vBrilho;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.);
+        vec3 p = normalize(position), n = normalize(normalMatrix * p);
+        float d = dot(n, normalize(-mv.xyz));
+        vA = d > 0. ? ${frente.toFixed(2)} * (.35 + d * .65) : ${tras.toFixed(2)};
+        float faixa = exp(-pow((p.y - (1.5 - fract(uT * .11) * 3.)) * 9., 2.));
+        float ang = acos(clamp(dot(p, uBase), -1., 1.));
+        float onda = uOnda < 0. ? 0. : exp(-pow((ang - uOnda) * 7., 2.)) * (1. - uOnda / 3.2);
+        vBrilho = faixa * .55 + onda * 2.2;
+        gl_PointSize = (2.4 + onda * 2.6) * uPx;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uCor; varying float vA; varying float vBrilho;
+      void main(){
+        float a = vA * (1. + vBrilho);
+        ${ponto ? 'float d = length(gl_PointCoord - .5); if (d > .5) discard; a *= smoothstep(.5, .15, d);' : ''}
+        gl_FragColor = vec4(mix(uCor, vec3(1.), min(vBrilho * .35, .6)), min(a, 1.));
+      }`,
+  });
+  const linhas = (pares, mat) => globo.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pares), mat));
+
+  // Contorno dos continentes
+  const contorno = [];
+  const geoTerra = feature(terra, terra.objects.land);
+  (geoTerra.features ?? [geoTerra]).forEach(({ geometry: g }) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).forEach((poly) => poly.forEach((anel) => {
+    for (let i = 1; i < anel.length; i++) {
+      if (Math.abs(anel[i][0] - anel[i - 1][0]) > 90 || anel[i][1] < -84) continue; // emenda do mapa
+      contorno.push(vetor(anel[i - 1][1], anel[i - 1][0], R * 1.001), vetor(anel[i][1], anel[i][0], R * 1.001));
+    }
+  })));
+  linhas(contorno, luzHolo(0.9, 0.16));
+
+  // Meridianos e paralelos
+  const malha = [];
+  for (let lon = -180; lon < 180; lon += 20) for (let lat = -80; lat < 80; lat += 4) malha.push(vetor(lat, lon), vetor(lat + 4, lon));
+  for (let lat = -60; lat <= 60; lat += 20) for (let lon = -180; lon < 180; lon += 4) malha.push(vetor(lat, lon), vetor(lat, lon + 4));
+  linhas(malha, luzHolo(0.17, 0.05));
+
+  // Anéis em volta
+  const anelMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false });
+  const riscoMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false });
+  const aneis = [[1.3, 0.3], [1.22, -0.42]].map(([x, z]) => { const g = new THREE.Group(), eixo = new THREE.Group(); eixo.rotation.set(x, z, 0); eixo.add(g); mundo.add(eixo); return g; });
+  aneis[0].add(new THREE.Mesh(new THREE.TorusGeometry(1.79, 0.004, 6, 160), anelMat));
+  const riscos = [];
+  for (let i = 0; i < 144; i++) {
+    const a = (i / 144) * Math.PI * 2, r2 = i % 12 ? 1.86 : 1.9;
+    riscos.push(new THREE.Vector3(Math.cos(a) * 1.825, Math.sin(a) * 1.825, 0), new THREE.Vector3(Math.cos(a) * r2, Math.sin(a) * r2, 0));
+  }
+  aneis[0].add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(riscos), riscoMat));
+  [0, 2.1, 4.2].forEach((a, i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(1.87, 0.009, 6, 60, 0.9 + i * 0.3), anelMat); m.rotation.z = a; aneis[1].add(m); });
+  const satelite = new THREE.Mesh(new THREE.SphereGeometry(0.028, 16, 16), anelMat);
+  satelite.position.x = 1.79;
+  aneis[0].add(satelite);
+
+  // Sinal da mensagem: entra pela esquerda, dá a volta e pousa em São José dos Campos
+  const RASTRO = 90;
+  const sinalGeo = new THREE.BufferGeometry();
+  sinalGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RASTRO * 3), 3));
+  sinalGeo.setAttribute('aI', new THREE.BufferAttribute(Float32Array.from({ length: RASTRO }, (_, i) => i / RASTRO), 1));
+  const sinalPts = new THREE.Points(sinalGeo, new THREE.ShaderMaterial({
+    uniforms: { uPx: holo.uPx, uCor: holo.uCor }, transparent: true, depthWrite: false,
+    vertexShader: 'attribute float aI; uniform float uPx; varying float vI; void main(){ vI = aI; gl_PointSize = mix(13., 2., sqrt(aI)) * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform vec3 uCor; varying float vI; void main(){ float d = length(gl_PointCoord - .5); float a = smoothstep(.5, 0., d) * pow(1. - vI, 1.5); gl_FragColor = vec4(mix(uCor, vec3(1.), (1. - vI) * smoothstep(.35, 0., d)), a); }',
+  }));
+  sinalPts.frustumCulled = false; sinalPts.visible = false; sinalPts.renderOrder = 5;
+  cena.add(sinalPts);
+  let sinal = null, onda = -1;
+  const partida = new THREE.Vector3(-1, -0.08, 0.25).normalize(), destino = new THREE.Vector3(), eixoS = new THREE.Vector3(), pS = new THREE.Vector3();
+  function moverSinal(dt) {
+    if (onda >= 0) { onda += dt * 1.9; if (onda > 3.2) onda = -1; }
+    holo.uOnda.value = onda;
+    if (!sinal) return;
+    sinal.t += dt / 1.9;
+    // O planeta vira o Brasil para a frente enquanto o sinal viaja
+    const falta = rotBase - globo.rotation.y, volta = falta - Math.round(falta / (Math.PI * 2)) * Math.PI * 2;
+    globo.rotation.y += volta * Math.min(1, dt * 5); velY = 0; ocioso = 0;
+    marcadores[0].g.getWorldPosition(destino).normalize();
+    eixoS.crossVectors(partida, destino).normalize();
+    const total = partida.angleTo(destino) + Math.PI * 2, pos = sinalGeo.attributes.position;
+    for (let i = 0; i < RASTRO; i++) {
+      const k = THREE.MathUtils.clamp(sinal.t - i * 0.0035, 0, 1), e = k * k * (3 - 2 * k);
+      const raio = THREE.MathUtils.lerp(2.5, 1.76, Math.min(1, k * 5)) - (1.76 - R) * THREE.MathUtils.smoothstep(k, 0.8, 1);
+      pS.copy(partida).applyAxisAngle(eixoS, total * e).multiplyScalar(raio);
+      pos.setXYZ(i, pS.x, pS.y, pS.z);
+    }
+    pos.needsUpdate = true;
+    if (sinal.t >= 1 && !sinal.chegou) { sinal.chegou = true; onda = 0; sinal.aoChegar?.(); }
+    if (sinal.t >= 1 + RASTRO * 0.0035) { sinal = null; sinalPts.visible = false; }
+  }
 
   // Pontos dos continentes (distribuição de Fibonacci)
   const eTerra = mascaraTerra();
@@ -111,28 +211,7 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     if (eTerra(lat, lon)) pts.push(vetor(lat, lon));
   }
   const pGeo = new THREE.BufferGeometry().setFromPoints(pts);
-  const pUni = { uCor: { value: new THREE.Color() }, uPx: { value: renderer.getPixelRatio() } };
-  const pontos = new THREE.Points(pGeo, new THREE.ShaderMaterial({
-    uniforms: pUni,
-    transparent: true,
-    vertexShader: /* glsl */ `
-      uniform float uPx; varying float vLuz;
-      void main(){
-        vec4 mv = modelViewMatrix * vec4(position, 1.);
-        vec3 n = normalize(normalMatrix * normalize(position));
-        vLuz = clamp(dot(n, normalize(-mv.xyz)), 0., 1.);
-        gl_PointSize = 2.5 * uPx;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uCor; varying float vLuz;
-      void main(){
-        float d = length(gl_PointCoord - .5);
-        if (d > .5) discard;
-        gl_FragColor = vec4(uCor, (.35 + vLuz * .65) * smoothstep(.5, .15, d));
-      }`,
-  }));
-  globo.add(pontos);
+  globo.add(new THREE.Points(pGeo, luzHolo(1, 0.13, true)));
 
   // Atmosfera (brilho na borda)
   const atmUni = { uCor: { value: new THREE.Color() }, uForca: { value: 1 } };
@@ -158,7 +237,6 @@ export function criarGlobo({ canvas, reduzido, tema }) {
   mundo.add(atm);
 
   // Marcadores e arcos
-  const base = vetor(BASE.lat, BASE.lon, R * 1.002);
   const anelGeo = new THREE.RingGeometry(0.035, 0.05, 40);
   function marcador(pos, escala, cor) {
     const g = new THREE.Group();
@@ -210,7 +288,9 @@ export function criarGlobo({ canvas, reduzido, tema }) {
   function aplicarTema(novo) {
     temaG = novo;
     const c = trajeG ? { ...cores[novo], ...coresTraje[trajeG][novo] } : cores[novo];
-    pUni.uCor.value.set(c.ponto);
+    holo.uCor.value.set(c.ponto);
+    anelMat.color.set(c.arco); riscoMat.color.set(c.arco);
+    oceanoMat.opacity = novo === 'dark' ? 0.6 : 0.5;
     oceanoMat.color.set(c.oceano);
     atmUni.uCor.value.set(c.atm);
     atmUni.uForca.value = novo === 'dark' ? 1 : 0.55;
@@ -221,7 +301,8 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     if (dominioG) pintarDominio();
   }
   function pintarDominio() {
-    pUni.uCor.value.set('#FFC08A');
+    holo.uCor.value.set('#FFC08A');
+    anelMat.color.set('#FFB347'); riscoMat.color.set('#FFB347');
     atmUni.uCor.value.set('#FF7A18');
     arcoUni.uCor.value.set('#FFB347');
   }
@@ -233,7 +314,7 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    pUni.uPx.value = renderer.getPixelRatio();
+    holo.uPx.value = renderer.getPixelRatio();
   }
   const ro = new ResizeObserver(redimensionar);
   ro.observe(canvas);
@@ -272,6 +353,7 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     const dt = Math.min(relogio.getDelta(), 0.05);
     const t = relogio.elapsedTime;
     arcoUni.uT.value = t;
+    if (!reduzido) { holo.uT.value = t; aneis[0].rotation.z = t * 0.12; aneis[1].rotation.z = -t * 0.2; }
 
     if (!arrastando) {
       globo.rotation.y += velY;
@@ -280,6 +362,8 @@ export function criarGlobo({ canvas, reduzido, tema }) {
       ocioso += dt;
       if (ocioso > 2 && !reduzido) globo.rotation.y += dt * 0.06;
     }
+
+    moverSinal(dt);
 
     marcadores.forEach((m) => {
       const s = ((t * 0.7 + m.fase) % 1.6) / 1.6;
@@ -306,6 +390,11 @@ export function criarGlobo({ canvas, reduzido, tema }) {
     base: null,
     aoQuadro: null,
     setTema: aplicarTema,
+    enviarSinal(aoChegar) {
+      if (reduzido || !visivel) return;
+      sinal = { t: 0, aoChegar };
+      sinalPts.visible = true;
+    },
     setDominio(on) { dominioG = on; aplicarTema(temaG); },
     setTraje(qual) { trajeG = qual; aplicarTema(temaG); },
     destruir() { rodando = false; ro.disconnect(); io.disconnect(); renderer.dispose(); },

@@ -1,0 +1,53 @@
+/* Hangar: a capa de cada projeto vira uma cápsula com uma armadura (cena em hangar3d.js). */
+.pcard__capa { aspect-ratio: 1 / 1.08; }
+.pcard__cena { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pcard--hangar .pcard__grade, .pcard--hangar .pcard__luz, .pcard--hangar .pcard__anel,
+.pcard--hangar .pcard__chip, .pcard--hangar .pcard__glifo { display: none; }
+
+/* Plaquinha da armadura, na base da cápsula */
+.pcard__placa {
+  display: none; position: absolute; left: 50%; bottom: 14px; translate: -50% 0; align-items: center; gap: 9px; white-space: nowrap;
+  padding: 6px 13px 6px 9px; border-radius: 8px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #eef3fa;
+  background: linear-gradient(180deg, rgba(38, 43, 52, 0.92), rgba(16, 19, 25, 0.94)); border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px -8px #000; transition: border-color 0.4s, box-shadow 0.4s;
+}
+.pcard--hangar .pcard__placa { display: inline-flex; }
+.pcard__placa svg { width: 17px; height: 17px; fill: none; stroke: hsl(var(--h) 90% 76%); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pcard:hover .pcard__placa, .pcard:focus-visible .pcard__placa { border-color: hsl(var(--h) 85% 68% / 0.8); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 22px -4px hsl(var(--h) 90% 60% / 0.8); }
+:root[data-theme='light'] .pcard--hangar .pcard__tipo { color: #eef3fa; background: rgba(16, 19, 25, 0.72); }
+.pcard--hangar .pcard__vivo { background: rgba(8, 14, 14, 0.72); }
+
+/* Carrossel: uma fileira em arco, de ponta a ponta da tela */
+.carrossel { position: relative; width: 100vw; margin-inline: calc(50% - 50vw); overflow-x: clip; }
+.carrossel .grade { display: grid; grid-template-columns: 1fr; gap: 0; perspective: 1700px; touch-action: pan-y; cursor: grab; user-select: none; padding-block: 6px 10px; }
+.carrossel--arrasta .grade { cursor: grabbing; }
+.carrossel__item { grid-area: 1 / 1; justify-self: center; display: flex; width: clamp(280px, 25.5vw, 400px); will-change: transform; }
+.carrossel__item > .pcard { width: 100%; }
+.carrossel__item--centro > .pcard { border-color: hsl(var(--h) 80% 68% / 0.5); box-shadow: 0 40px 90px -40px hsl(var(--h) 80% 45% / 0.6); }
+.carrossel__seta, .carrossel__pausa {
+  display: grid; place-items: center; border-radius: 50%; color: var(--texto); cursor: pointer;
+  background: color-mix(in oklab, var(--bg-2) 82%, transparent); border: 1px solid var(--linha); backdrop-filter: blur(10px);
+  transition: background-color 0.3s, color 0.3s, scale 0.4s var(--ease-out);
+}
+.carrossel__seta { position: absolute; z-index: 5; top: 32%; width: 54px; height: 54px; }
+.carrossel__seta--ant { left: max(20px, calc(50vw - 780px)); }
+.carrossel__seta--prox { right: max(20px, calc(50vw - 780px)); }
+.carrossel__seta:hover, .carrossel__pausa:hover { background: var(--texto); color: var(--bg); scale: 1.06; }
+.carrossel__seta svg, .carrossel__pausa svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.carrossel__barra { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 26px; }
+.carrossel__pausa { width: 36px; height: 36px; }
+.carrossel__pausa svg { width: 16px; height: 16px; }
+.carrossel__pontos { display: flex; }
+.carrossel__pontos button { padding: 12px 5px; background: none; border: 0; cursor: pointer; }
+.carrossel__pontos button::before { content: ''; display: block; width: 9px; height: 9px; border-radius: 9px; background: var(--fraco); opacity: 0.55; transition: width 0.5s var(--ease-out), background-color 0.4s, opacity 0.4s; }
+.carrossel__pontos button[aria-current='true']::before { width: 30px; background: var(--acento); opacity: 1; }
+@media (max-width: 860px) {
+  .carrossel__item { width: min(78vw, 360px); }
+  .carrossel__seta { width: 44px; height: 44px; top: 170px; }
+  .carrossel__seta--ant { left: 8px; }
+  .carrossel__seta--prox { right: 8px; }
+}
+
+/* Entrada no projeto: a cápsula cresce até a tela inteira, rumo aos olhos */
+.mergulho { position: fixed; z-index: 205; overflow: hidden; background: #05070a; pointer-events: none; }
+.mergulho canvas { width: 100%; height: 100%; display: block; object-fit: cover; }

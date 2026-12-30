@@ -60,7 +60,18 @@ const COMUM = `
   // a cor sai do reator como uma onda
   float onda(){ return length((vBase-vec3(0.,.51,.2))*vec3(1.,.86,.6)) + sin(vBase.x*31.+vBase.y*23.)*.012; }`;
 
-async function carregar(url) {
+// O hangar dos Projetos usa a mesma malha: um download só, com uma segunda tentativa se a rede falhar
+const malhas85 = new Map();
+export function carregar(url) {
+  if (!malhas85.has(url)) {
+    const p = ler(url).catch(() => ler(url));
+    p.catch(() => malhas85.delete(url));
+    malhas85.set(url, p);
+  }
+  return malhas85.get(url);
+}
+
+async function ler(url) {
   const [r] = await Promise.all([fetch(url), MeshoptDecoder.ready]);
   if (!r.ok) throw new Error(`mark85: ${r.status}`);
   const buf = new Uint8Array(await r.arrayBuffer());
